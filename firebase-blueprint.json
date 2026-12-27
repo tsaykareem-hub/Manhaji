@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Minimal private user profile for an authenticated learner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name sourced from Google profile.",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Interface language preference (Arabic or English only).",
+          "enum": ["ar", "en"]
+        },
+        "educationStage": {
+          "type": "string",
+          "description": "Selected academic stage.",
+          "enum": ["", "primary", "middle", "secondary", "university"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned account profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last profile update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "preferredLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Private study task belonging exclusively to a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Task identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the task owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Task headline.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "description": "Optional subject or course label.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional plain-text notes or instructions.",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Optional due date in YYYY-MM-DD format.",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "priority": {
+          "type": "string",
+          "description": "Task urgency level.",
+          "enum": ["low", "medium", "high"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Task completion state.",
+          "enum": ["todo", "done"]
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft-delete marker allowing safe recovery."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned task creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last task update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "subject",
+        "notes",
+        "dueDate",
+        "priority",
+        "status",
+        "isDeleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduleBlock": {
+      "title": "ScheduleBlock",
+      "description": "Weekly study schedule session belonging exclusively to a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Schedule block identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayOfWeek": {
+          "type": "integer",
+          "description": "Day index 0 (Sunday) through 6 (Saturday)."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Start time in 24-hour HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "End time in 24-hour HH:MM format.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Study session title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "description": "Optional subject label.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional study session notes.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "dayOfWeek",
+        "startTime",
+        "endTime",
+        "title",
+        "subject",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamReminder": {
+      "title": "ExamReminder",
+      "description": "Upcoming exam reminder belonging exclusively to a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Exam identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Exam name or topic.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "subject": {
+          "type": "string",
+          "description": "Optional subject name.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "examDate": {
+          "type": "string",
+          "description": "Exam date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "examTime": {
+          "type": "string",
+          "description": "Optional exam time in HH:MM format.",
+          "minLength": 0,
+          "maxLength": 5,
+          "pattern": "^$|^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional room or building.",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional revision notes or exam coverage.",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "subject",
+        "examDate",
+        "examTime",
+        "location",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only minimal learner profile, stage, and language preference."
+    },
+    "/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/StudyTask"
+      },
+      "description": "Owner-only study tasks supporting CRUD and soft deletion."
+    },
+    "/scheduleBlocks/{blockId}": {
+      "schema": {
+        "$ref": "#/entities/ScheduleBlock"
+      },
+      "description": "Owner-only weekly study schedule sessions."
+    },
+    "/exams/{examId}": {
+      "schema": {
+        "$ref": "#/entities/ExamReminder"
+      },
+      "description": "Owner-only exam reminders and countdown entries."
+    }
+  }
+}

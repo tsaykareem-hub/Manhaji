@@ -1,0 +1,405 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access unless explicitly permitted below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(ownerId) {
+      return isVerifiedUser() && request.auth.uid == ownerId;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidDueDate(val) {
+      return val is string
+        && val.size() <= 10
+        && val.matches('^$|^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidRequiredDate(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTime(val) {
+      return val is string
+        && val.size() == 5
+        && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidOptionalTime(val) {
+      return val is string
+        && val.size() <= 5
+        && val.matches('^$|^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'preferredLanguage',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'preferredLanguage',
+          'educationStage',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && isValidEmail(data.email)
+        && data.email == request.auth.token.email
+        && data.preferredLanguage in ['ar', 'en']
+        && (!('educationStage' in data) || data.educationStage in ['', 'primary', 'middle', 'secondary', 'university'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, taskId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'subject',
+          'notes',
+          'dueDate',
+          'priority',
+          'status',
+          'isDeleted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'subject',
+          'notes',
+          'dueDate',
+          'priority',
+          'status',
+          'isDeleted',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == taskId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.subject is string
+        && data.subject.size() <= 80
+        && data.notes is string
+        && data.notes.size() <= 600
+        && isValidDueDate(data.dueDate)
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['todo', 'done']
+        && data.isDeleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleBlock(data, blockId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'dayOfWeek',
+          'startTime',
+          'endTime',
+          'title',
+          'subject',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'dayOfWeek',
+          'startTime',
+          'endTime',
+          'title',
+          'subject',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == blockId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.dayOfWeek is int
+        && data.dayOfWeek >= 0
+        && data.dayOfWeek <= 6
+        && isValidTime(data.startTime)
+        && isValidTime(data.endTime)
+        && data.endTime > data.startTime
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.subject is string
+        && data.subject.size() <= 80
+        && data.notes is string
+        && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamReminder(data, examId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'title',
+          'subject',
+          'examDate',
+          'examTime',
+          'location',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'title',
+          'subject',
+          'examDate',
+          'examTime',
+          'location',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == examId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.subject is string
+        && data.subject.size() <= 80
+        && isValidRequiredDate(data.examDate)
+        && isValidOptionalTime(data.examTime)
+        && data.location is string
+        && data.location.size() <= 100
+        && data.notes is string
+        && data.notes.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /users/{userId} (PII Isolated, Owner Only) ----------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(existing().uid)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display name, preferred language, or education stage
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'preferredLanguage',
+            'educationStage',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // ---------- /tasks/{taskId} (Strict Owner Isolation + Soft Delete) ----------
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming(), taskId)
+        && incoming().isDeleted == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(taskId)
+        && isValidTask(incoming(), taskId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit task details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'subject',
+            'notes',
+            'dueDate',
+            'priority',
+            'updatedAt'
+          ])
+          ||
+          // Action 2: Toggle completion status
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'updatedAt'
+          ])
+          ||
+          // Action 3: Soft-delete or restore task
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isDeleted',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(taskId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- /scheduleBlocks/{blockId} (Strict Owner Isolation) ----------
+
+    match /scheduleBlocks/{blockId} {
+      allow get: if isValidId(blockId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidScheduleBlock(incoming(), blockId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(blockId)
+        && isValidScheduleBlock(incoming(), blockId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dayOfWeek',
+          'startTime',
+          'endTime',
+          'title',
+          'subject',
+          'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(blockId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- /exams/{examId} (Strict Owner Isolation) ----------
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(examId)
+        && isValidExamReminder(incoming(), examId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(examId)
+        && isValidExamReminder(incoming(), examId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'subject',
+          'examDate',
+          'examTime',
+          'location',
+          'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(examId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Manhaji — Smart Study Planner",
+  "description": "A bilingual Arabic & English smart study organizer with Google sign-in and secure private task management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
