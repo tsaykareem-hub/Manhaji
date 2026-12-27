@@ -16,7 +16,7 @@ export const TASK_CONSTRAINTS = {
   titleMaxLength: 160,
   subjectMaxLength: 80,
   notesMaxLength: 600,
-  dueDatePattern: /^$|^\d{4}-\d{2}-\d{2}$/,
+  dueDatePattern: /^$|^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
   dueDateMaxLength: 10,
   allowedPriorities: ['low', 'medium', 'high'] as const,
 } as const;
@@ -35,7 +35,7 @@ export const EXAM_CONSTRAINTS = {
   subjectMaxLength: 80,
   locationMaxLength: 100,
   notesMaxLength: 400,
-  requiredDatePattern: /^\d{4}-\d{2}-\d{2}$/,
+  requiredDatePattern: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
   optionalTimePattern: /^$|^([01]\d|2[0-3]):[0-5]\d$/,
 } as const;
 

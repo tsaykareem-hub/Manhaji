@@ -315,6 +315,7 @@ export interface TranslationCopy {
   errorSaveFailed: string;
   errorLoadFailed: string;
   errorOffline: string;
+  errorRateLimit: string;
   errorUnexpectedTitle: string;
   errorUnexpectedBody: string;
   reloadPage: string;
@@ -519,6 +520,7 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorSaveFailed: 'تعذر حفظ التغييرات الآن. تحقق من اتصالك وحاول مجدداً.',
     errorLoadFailed: 'تعذر تحميل بياناتك حالياً. يرجى تحديث الصفحة والمحاولة مرة أخرى.',
     errorOffline: 'يبدو أن الاتصال بالإنترنت منقطع. يرجى التحقق من الشبكة والمحاولة مجدداً.',
+    errorRateLimit: 'عدد الطلبات مرتفع جداً حالياً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
     errorUnexpectedTitle: 'حدث خطأ غير متوقع',
     errorUnexpectedBody: 'نعتذر عن هذا التوقف البسيط. يمكنك إعادة تحميل الصفحة للمتابعة بأمان.',
     reloadPage: 'إعادة تحميل الصفحة',
@@ -721,6 +723,7 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorSaveFailed: 'Could not save your changes. Check your connection and try again.',
     errorLoadFailed: 'Could not load your data right now. Please refresh and try again.',
     errorOffline: 'You appear to be offline. Please check your connection and try again.',
+    errorRateLimit: 'Too many requests in a short time. Please wait a moment and try again.',
     errorUnexpectedTitle: 'Something went wrong',
     errorUnexpectedBody: 'Sorry for the interruption. Please reload the page to continue safely.',
     reloadPage: 'Reload page',

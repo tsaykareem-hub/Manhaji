@@ -47,13 +47,13 @@ service cloud.firestore {
     function isValidDueDate(val) {
       return val is string
         && val.size() <= 10
-        && val.matches('^$|^\\d{4}-\\d{2}-\\d{2}$');
+        && val.matches('^$|^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
     }
 
     function isValidRequiredDate(val) {
       return val is string
         && val.size() == 10
-        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+        && val.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
     }
 
     function isValidTime(val) {
@@ -135,6 +135,7 @@ service cloud.firestore {
         && data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 160
+        && data.title.matches('.*\\S.*')
         && data.subject is string
         && data.subject.size() <= 80
         && data.notes is string
@@ -185,6 +186,7 @@ service cloud.firestore {
         && data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 120
+        && data.title.matches('.*\\S.*')
         && data.subject is string
         && data.subject.size() <= 80
         && data.notes is string
@@ -225,6 +227,7 @@ service cloud.firestore {
         && data.title is string
         && data.title.size() >= 1
         && data.title.size() <= 140
+        && data.title.matches('.*\\S.*')
         && data.subject is string
         && data.subject.size() <= 80
         && isValidRequiredDate(data.examDate)

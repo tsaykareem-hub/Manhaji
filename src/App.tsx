@@ -24,6 +24,7 @@ import {
   persistLanguage,
   type Language,
 } from './lib/i18n';
+import { allowClientAction, RATE_LIMITS } from './lib/rateLimit';
 import {
   generateValidId,
   type EducationStage,
@@ -322,6 +323,10 @@ function ManhajiApp() {
 
   const handleGoogleSignIn = useCallback(async () => {
     if (signingIn) return;
+    if (!allowClientAction('auth-google', RATE_LIMITS.authPopup.maxCalls, RATE_LIMITS.authPopup.windowMs)) {
+      setAuthError(COPY[languageRef.current].errorRateLimit);
+      return;
+    }
     setSigningIn(true);
     setAuthError(null);
     try {
@@ -347,6 +352,10 @@ function ManhajiApp() {
 
   const handleLinkGoogle = useCallback(async () => {
     if (linkingGoogle) return;
+    if (!allowClientAction('auth-link-google', RATE_LIMITS.migration.maxCalls, RATE_LIMITS.migration.windowMs)) {
+      showToast(COPY[languageRef.current].errorRateLimit, 'error');
+      return;
+    }
     const currentGuest = guestDataRef.current;
     if (!currentGuest) return;
 
@@ -439,6 +448,10 @@ function ManhajiApp() {
       }
 
       if (!uid) return;
+      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+        showToast(COPY[languageRef.current].errorRateLimit, 'error');
+        throw new Error('rate-limited');
+      }
       try {
         if (existingTask) {
           const changed = await updateTaskDetails(existingTask, input);
@@ -564,6 +577,10 @@ function ManhajiApp() {
       }
 
       if (!uid) return;
+      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+        showToast(COPY[languageRef.current].errorRateLimit, 'error');
+        throw new Error('rate-limited');
+      }
       try {
         if (existing) {
           const changed = await updateScheduleBlock(existing, input);
@@ -626,6 +643,10 @@ function ManhajiApp() {
       }
 
       if (!uid) return;
+      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+        showToast(COPY[languageRef.current].errorRateLimit, 'error');
+        throw new Error('rate-limited');
+      }
       try {
         if (existing) {
           const changed = await updateExamReminder(existing, input);

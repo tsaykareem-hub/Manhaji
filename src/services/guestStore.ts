@@ -181,7 +181,20 @@ export function loadGuestWorkspace(): { data: GuestWorkspaceData | null; expired
     const createdAt = typeof parsed.createdAt === 'number' ? parsed.createdAt : 0;
     const expiresAt = typeof parsed.expiresAt === 'number' ? parsed.expiresAt : 0;
 
-    if (!createdAt || !expiresAt || Date.now() >= expiresAt) {
+    const now = Date.now();
+    if (
+      !Number.isFinite(createdAt) ||
+      !Number.isFinite(expiresAt) ||
+      createdAt <= 0 ||
+      createdAt > now + 60_000 ||
+      expiresAt <= createdAt
+    ) {
+      window.localStorage.removeItem(GUEST_STORAGE_KEY);
+      return { data: null, expired: true };
+    }
+
+    const boundedExpiresAt = Math.min(expiresAt, createdAt + GUEST_TTL_MS);
+    if (now >= boundedExpiresAt) {
       window.localStorage.removeItem(GUEST_STORAGE_KEY);
       return { data: null, expired: true };
     }
