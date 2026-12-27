@@ -112,6 +112,7 @@ function sanitizeStoredBlock(raw: unknown): ScheduleBlock | null {
       typeof obj.notes === 'string'
         ? sanitizeMultilineText(obj.notes, SCHEDULE_CONSTRAINTS.notesMaxLength)
         : '',
+    isDeleted: Boolean(obj.isDeleted),
     createdAt: null,
     updatedAt: null,
   };
@@ -156,6 +157,7 @@ function sanitizeStoredExam(raw: unknown): ExamReminder | null {
       typeof obj.notes === 'string'
         ? sanitizeMultilineText(obj.notes, EXAM_CONSTRAINTS.notesMaxLength)
         : '',
+    isDeleted: Boolean(obj.isDeleted),
     createdAt: null,
     updatedAt: null,
   };

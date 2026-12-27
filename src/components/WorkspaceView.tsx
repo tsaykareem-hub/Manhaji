@@ -3,8 +3,10 @@ import type { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  Bell,
   CalendarDays,
   CheckSquare,
+  CloudUpload,
   GraduationCap,
   Loader2,
   LogOut,
@@ -12,7 +14,8 @@ import {
   RotateCcw,
   Search,
   Timer,
-  Bell,
+  Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -41,18 +44,24 @@ import { StagePicker } from './StagePickerModal';
 import { StudyTimerView } from './StudyTimerView';
 import { TaskModal } from './TaskModal';
 import { TaskRow } from './TaskRow';
+import { TrashModal, type TrashItemKind } from './TrashModal';
 import { WeeklyScheduleView } from './WeeklyScheduleView';
 
 export interface ToastState {
   id: number;
   message: string;
   tone: 'neutral' | 'error';
-  undoTaskId?: string;
+  undoItem?: {
+    kind: TrashItemKind;
+    id: string;
+  };
 }
 
 interface WorkspaceViewProps {
   user: User | null;
   isGuest: boolean;
+  isOnline: boolean;
+  hasPendingWrites: boolean;
   guestExpiresAt: number | null;
   linkingGoogle: boolean;
   educationStage: EducationStage | '';
@@ -73,16 +82,19 @@ interface WorkspaceViewProps {
   onSaveTask: (input: TaskFormInput, existingTask: StudyTask | null) => Promise<void>;
   onToggleTask: (task: StudyTask) => Promise<void>;
   onSoftDeleteTask: (task: StudyTask) => Promise<void>;
-  onRestoreTask: (taskId: string) => Promise<void>;
   onSaveScheduleBlock: (input: ScheduleFormInput, existing: ScheduleBlock | null) => Promise<void>;
-  onDeleteScheduleBlock: (blockId: string) => Promise<void>;
+  onSoftDeleteScheduleBlock: (blockId: string) => Promise<void>;
   onSaveExam: (input: ExamFormInput, existing: ExamReminder | null) => Promise<void>;
-  onDeleteExam: (examId: string) => Promise<void>;
+  onSoftDeleteExam: (examId: string) => Promise<void>;
+  onRestoreItem: (kind: TrashItemKind, id: string) => Promise<void>;
+  onPermanentDeleteItem: (kind: TrashItemKind, id: string) => Promise<void>;
 }
 
 export function WorkspaceView({
   user,
   isGuest,
+  isOnline,
+  hasPendingWrites,
   guestExpiresAt,
   linkingGoogle,
   educationStage,
@@ -103,11 +115,12 @@ export function WorkspaceView({
   onSaveTask,
   onToggleTask,
   onSoftDeleteTask,
-  onRestoreTask,
   onSaveScheduleBlock,
-  onDeleteScheduleBlock,
+  onSoftDeleteScheduleBlock,
   onSaveExam,
-  onDeleteExam,
+  onSoftDeleteExam,
+  onRestoreItem,
+  onPermanentDeleteItem,
 }: WorkspaceViewProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('tasks');
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,6 +132,7 @@ export function WorkspaceView({
   const [deleting, setDeleting] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [stageModalOpen, setStageModalOpen] = useState(false);
+  const [trashModalOpen, setTrashModalOpen] = useState(false);
 
   const firstName = useMemo(() => {
     if (isGuest || !user) return t.guestBadge;
@@ -134,6 +148,21 @@ export function WorkspaceView({
   );
 
   const activeTasks = useMemo(() => tasks.filter((task) => !task.isDeleted), [tasks]);
+  const deletedTasks = useMemo(() => tasks.filter((task) => task.isDeleted), [tasks]);
+
+  const activeBlocks = useMemo(
+    () => scheduleBlocks.filter((block) => !block.isDeleted),
+    [scheduleBlocks]
+  );
+  const deletedBlocks = useMemo(
+    () => scheduleBlocks.filter((block) => block.isDeleted),
+    [scheduleBlocks]
+  );
+
+  const activeExams = useMemo(() => exams.filter((exam) => !exam.isDeleted), [exams]);
+  const deletedExams = useMemo(() => exams.filter((exam) => exam.isDeleted), [exams]);
+
+  const totalDeletedCount = deletedTasks.length + deletedBlocks.length + deletedExams.length;
 
   const stats = useMemo(() => {
     const todayIso = getTodayIso();
@@ -157,12 +186,12 @@ export function WorkspaceView({
 
   const upcomingExamsSoonCount = useMemo(() => {
     let count = 0;
-    for (const exam of exams) {
+    for (const exam of activeExams) {
       const d = getDaysUntil(exam.examDate);
       if (d !== null && d >= 0 && d <= 7) count += 1;
     }
     return count;
-  }, [exams]);
+  }, [activeExams]);
 
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -280,6 +309,30 @@ export function WorkspaceView({
       </header>
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-9">
+        {/* Offline / Pending Sync Alert (only visible when offline or syncing) */}
+        <AnimatePresence>
+          {(!isOnline || (hasPendingWrites && !isGuest)) && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              role="status"
+              className={`mb-5 flex items-center gap-2.5 px-4 py-3 rounded-2xl border text-xs sm:text-sm ${
+                !isOnline
+                  ? 'bg-amber-50 border-amber-200/90 text-amber-900'
+                  : 'bg-[#EFF6FF] border-[#BFDBFE]/80 text-[#1E3A8A]'
+              }`}
+            >
+              {!isOnline ? (
+                <WifiOff className="w-4 h-4 shrink-0 text-amber-700" aria-hidden="true" />
+              ) : (
+                <CloudUpload className="w-4 h-4 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
+              )}
+              <span>{!isOnline ? t.offlineBanner : t.syncingBanner}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Quiet Guest retention bar with seamless Google link */}
         {isGuest && (
           <motion.div
@@ -329,7 +382,7 @@ export function WorkspaceView({
           </motion.div>
         )}
 
-        {/* Quiet Greeting + Stage Switcher */}
+        {/* Quiet Greeting + Stage Switcher + Recoverable Deleted Items */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-500">
             {isGuest ? t.guestBadge : `${t.welcomePrefix} ${firstName}`}
@@ -339,16 +392,30 @@ export function WorkspaceView({
             <span>{todayHeader}</span>
           </p>
 
-          <button
-            type="button"
-            onClick={() => setStageModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-[#1D4ED8] hover:bg-[#EFF6FF]/70 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <GraduationCap className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>
-              {educationStage ? t.stageNames[educationStage] : t.stageChangeLabel}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTrashModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t.trashButtonLabel}</span>
+              {totalDeletedCount > 0 && (
+                <span className="text-xs font-data text-slate-500">{totalDeletedCount}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStageModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-[#1D4ED8] hover:bg-[#EFF6FF]/70 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <GraduationCap className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {educationStage ? t.stageNames[educationStage] : t.stageChangeLabel}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Workspace Navigation Switcher */}
@@ -612,22 +679,22 @@ export function WorkspaceView({
 
           {activeTab === 'schedule' && (
             <WeeklyScheduleView
-              blocks={scheduleBlocks}
+              blocks={activeBlocks}
               subjectSuggestions={subjectSuggestions}
               t={t}
               onSaveBlock={onSaveScheduleBlock}
-              onDeleteBlock={onDeleteScheduleBlock}
+              onDeleteBlock={onSoftDeleteScheduleBlock}
             />
           )}
 
           {activeTab === 'exams' && (
             <ExamsView
-              exams={exams}
+              exams={activeExams}
               subjectSuggestions={subjectSuggestions}
               language={language}
               t={t}
               onSaveExam={onSaveExam}
-              onDeleteExam={onDeleteExam}
+              onDeleteExam={onSoftDeleteExam}
             />
           )}
 
@@ -677,6 +744,17 @@ export function WorkspaceView({
         onClose={() => setStageModalOpen(false)}
       />
 
+      <TrashModal
+        open={trashModalOpen}
+        deletedTasks={deletedTasks}
+        deletedBlocks={deletedBlocks}
+        deletedExams={deletedExams}
+        t={t}
+        onClose={() => setTrashModalOpen(false)}
+        onRestore={onRestoreItem}
+        onPermanentDelete={onPermanentDeleteItem}
+      />
+
       <AnimatePresence>
         {toast && (
           <div className="fixed bottom-5 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
@@ -695,10 +773,10 @@ export function WorkspaceView({
               }`}
             >
               <span className="truncate">{toast.message}</span>
-              {toast.undoTaskId && (
+              {toast.undoItem && (
                 <button
                   type="button"
-                  onClick={() => void onRestoreTask(toast.undoTaskId!)}
+                  onClick={() => void onRestoreItem(toast.undoItem!.kind, toast.undoItem!.id)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />

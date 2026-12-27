@@ -316,6 +316,22 @@ export interface TranslationCopy {
   errorLoadFailed: string;
   errorOffline: string;
   errorRateLimit: string;
+  offlineBanner: string;
+  syncingBanner: string;
+  toastBackOnline: string;
+  toastDuplicateSkipped: string;
+  trashButtonLabel: string;
+  trashModalTitle: string;
+  trashModalSubtitle: string;
+  trashEmptyTitle: string;
+  trashEmptyBody: string;
+  trashTypeTask: string;
+  trashTypeSession: string;
+  trashTypeExam: string;
+  restoreItem: string;
+  deletePermanently: string;
+  confirmPermanentDelete: string;
+  toastItemPermanentDeleted: string;
   errorUnexpectedTitle: string;
   errorUnexpectedBody: string;
   reloadPage: string;
@@ -521,6 +537,22 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorLoadFailed: 'تعذر تحميل بياناتك حالياً. يرجى تحديث الصفحة والمحاولة مرة أخرى.',
     errorOffline: 'يبدو أن الاتصال بالإنترنت منقطع. يرجى التحقق من الشبكة والمحاولة مجدداً.',
     errorRateLimit: 'عدد الطلبات مرتفع جداً حالياً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
+    offlineBanner: 'لا يوجد اتصال بالإنترنت · سيتم حفظ شغلك على هذا الجهاز ومزامنته تلقائياً فور عودة الاتصال.',
+    syncingBanner: 'جارٍ مزامنة تعديلاتك المحفوظة مع السحابة...',
+    toastBackOnline: 'عاد الاتصال بالإنترنت، وتتم مزامنة بياناتك الآن.',
+    toastDuplicateSkipped: 'هذا العنصر موجود مسبقاً، لذلك لم نكرر حفظه.',
+    trashButtonLabel: 'المحذوفات',
+    trashModalTitle: 'المحذوفات القابلة للاسترجاع',
+    trashModalSubtitle: 'يمكنك استعادة أي مهمة أو جلسة أو امتحان محذوف بضغطة واحدة.',
+    trashEmptyTitle: 'سلة المحذوفات فارغة',
+    trashEmptyBody: 'عند حذف أي عنصر سيظهر هنا لتتمكن من استعادته متى أردت.',
+    trashTypeTask: 'مهمة',
+    trashTypeSession: 'جلسة جدول',
+    trashTypeExam: 'امتحان',
+    restoreItem: 'استعادة',
+    deletePermanently: 'حذف نهائي',
+    confirmPermanentDelete: 'هل أنت متأكد من الحذف النهائي؟ لا يمكن التراجع بعد ذلك.',
+    toastItemPermanentDeleted: 'تم الحذف نهائياً.',
     errorUnexpectedTitle: 'حدث خطأ غير متوقع',
     errorUnexpectedBody: 'نعتذر عن هذا التوقف البسيط. يمكنك إعادة تحميل الصفحة للمتابعة بأمان.',
     reloadPage: 'إعادة تحميل الصفحة',
@@ -724,6 +756,22 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorLoadFailed: 'Could not load your data right now. Please refresh and try again.',
     errorOffline: 'You appear to be offline. Please check your connection and try again.',
     errorRateLimit: 'Too many requests in a short time. Please wait a moment and try again.',
+    offlineBanner: 'You are offline · Your changes are saved on this device and will sync automatically when you reconnect.',
+    syncingBanner: 'Syncing your saved changes with the cloud...',
+    toastBackOnline: 'Back online. Syncing your changes now.',
+    toastDuplicateSkipped: 'This item already exists, so we skipped creating a duplicate.',
+    trashButtonLabel: 'Deleted',
+    trashModalTitle: 'Recoverable Deleted Items',
+    trashModalSubtitle: 'Restore any deleted task, schedule session, or exam in one tap.',
+    trashEmptyTitle: 'No deleted items',
+    trashEmptyBody: 'Items you delete appear here so you can restore them anytime.',
+    trashTypeTask: 'Task',
+    trashTypeSession: 'Session',
+    trashTypeExam: 'Exam',
+    restoreItem: 'Restore',
+    deletePermanently: 'Delete forever',
+    confirmPermanentDelete: 'Delete permanently? This cannot be undone.',
+    toastItemPermanentDeleted: 'Deleted permanently.',
     errorUnexpectedTitle: 'Something went wrong',
     errorUnexpectedBody: 'Sorry for the interruption. Please reload the page to continue safely.',
     reloadPage: 'Reload page',

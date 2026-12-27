@@ -6,7 +6,10 @@ import { Loader2 } from 'lucide-react';
 import { AuthView } from './components/AuthView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { StagePicker } from './components/StagePickerModal';
+import type { TrashItemKind } from './components/TrashModal';
 import { WorkspaceView, type ToastState } from './components/WorkspaceView';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { installGlobalErrorLogging, logAppError } from './lib/errorLogger';
 import {
   auth,
   db,
@@ -17,6 +20,12 @@ import {
   signInWithGoogle,
   signOutUser,
 } from './lib/firebase';
+import {
+  examFingerprint,
+  runWithLock,
+  scheduleFingerprint,
+  taskFingerprint,
+} from './lib/idempotency';
 import {
   applyDocumentLanguage,
   COPY,
@@ -43,10 +52,15 @@ import {
   createExamReminder,
   createScheduleBlock,
   createTask,
-  deleteExamReminder,
-  deleteScheduleBlock,
+  hardDeleteExamReminder,
+  hardDeleteScheduleBlock,
+  hardDeleteTask,
   migrateGuestDataToFirestore,
+  restoreExamReminder,
+  restoreScheduleBlock,
   restoreTask,
+  softDeleteExamReminder,
+  softDeleteScheduleBlock,
   softDeleteTask,
   syncUserProfile,
   toggleTaskStatus,
@@ -59,6 +73,8 @@ import {
   type ScheduleBlock,
   type StudyTask,
 } from './services/taskService';
+
+installGlobalErrorLogging();
 
 function ManhajiApp() {
   const [language, setLanguage] = useState<Language>(() => getInitialLanguage());
@@ -77,6 +93,9 @@ function ManhajiApp() {
   const [cloudTasks, setCloudTasks] = useState<StudyTask[]>([]);
   const [cloudSchedule, setCloudSchedule] = useState<ScheduleBlock[]>([]);
   const [cloudExams, setCloudExams] = useState<ExamReminder[]>([]);
+  const [tasksPending, setTasksPending] = useState(false);
+  const [schedulePending, setSchedulePending] = useState(false);
+  const [examsPending, setExamsPending] = useState(false);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -85,9 +104,18 @@ function ManhajiApp() {
   const languageRef = useRef<Language>(language);
   const migratingRef = useRef(false);
   const guestDataRef = useRef<GuestWorkspaceData | null>(guestData);
+  const cloudTasksRef = useRef<StudyTask[]>(cloudTasks);
+  const cloudScheduleRef = useRef<ScheduleBlock[]>(cloudSchedule);
+  const cloudExamsRef = useRef<ExamReminder[]>(cloudExams);
+  const wasOfflineRef = useRef(false);
 
   guestDataRef.current = guestData;
+  cloudTasksRef.current = cloudTasks;
+  cloudScheduleRef.current = cloudSchedule;
+  cloudExamsRef.current = cloudExams;
 
+  const isOnline = useOnlineStatus();
+  const hasPendingWrites = tasksPending || schedulePending || examsPending;
   const t = COPY[language];
 
   useEffect(() => {
@@ -97,14 +125,18 @@ function ManhajiApp() {
   }, [language]);
 
   const showToast = useCallback(
-    (message: string, tone: 'neutral' | 'error' = 'neutral', undoTaskId?: string) => {
+    (
+      message: string,
+      tone: 'neutral' | 'error' = 'neutral',
+      undoItem?: { kind: TrashItemKind; id: string }
+    ) => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
-      setToast({ id: Date.now(), message, tone, undoTaskId });
+      setToast({ id: Date.now(), message, tone, undoItem });
       toastTimerRef.current = window.setTimeout(() => {
         setToast(null);
-      }, undoTaskId ? 6000 : 3400);
+      }, undoItem ? 6000 : 3400);
     },
     []
   );
@@ -115,6 +147,16 @@ function ManhajiApp() {
     }
     setToast(null);
   }, []);
+
+  // Announce reconnection cleanly so users know queued offline edits are syncing
+  useEffect(() => {
+    if (!isOnline) {
+      wasOfflineRef.current = true;
+    } else if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      showToast(COPY[languageRef.current].toastBackOnline);
+    }
+  }, [isOnline, showToast]);
 
   const updateGuestState = useCallback(
     (updater: (prev: GuestWorkspaceData) => GuestWorkspaceData) => {
@@ -128,7 +170,6 @@ function ManhajiApp() {
     []
   );
 
-  // Restore active 24h guest session if no Google user signs in
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
@@ -137,7 +178,6 @@ function ManhajiApp() {
 
       if (nextUser) {
         if (migratingRef.current) {
-          // Migration routine handles profile sync & clearing guest data safely
           return;
         }
         setGuestMode(false);
@@ -155,6 +195,9 @@ function ManhajiApp() {
         setCloudTasks([]);
         setCloudSchedule([]);
         setCloudExams([]);
+        setTasksPending(false);
+        setSchedulePending(false);
+        setExamsPending(false);
         setLoadingTasks(false);
         setLoadError(null);
         setProfileReady(true);
@@ -183,7 +226,7 @@ function ManhajiApp() {
 
   const uid = user?.uid ?? null;
 
-  // Live owner-scoped Firestore listeners for Google users
+  // Live owner-scoped Firestore listeners with metadata tracking for offline/pending writes
   useEffect(() => {
     if (!authReady || !uid || guestMode) return;
 
@@ -208,7 +251,9 @@ function ManhajiApp() {
 
     const unsubTasks = onSnapshot(
       tasksQuery,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        setTasksPending(snapshot.metadata.hasPendingWrites);
         const items: StudyTask[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data();
           return {
@@ -240,14 +285,16 @@ function ManhajiApp() {
         try {
           handleFirestoreError(error, OperationType.LIST, 'tasks');
         } catch {
-          // Keep friendly UI banner visible
+          // Friendly banner remains visible
         }
       }
     );
 
     const unsubSchedule = onSnapshot(
       scheduleQuery,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        setSchedulePending(snapshot.metadata.hasPendingWrites);
         const items: ScheduleBlock[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data();
           return {
@@ -259,6 +306,7 @@ function ManhajiApp() {
             title: String(data.title ?? ''),
             subject: String(data.subject ?? ''),
             notes: String(data.notes ?? ''),
+            isDeleted: Boolean(data.isDeleted),
             createdAt: data.createdAt ?? null,
             updatedAt: data.updatedAt ?? null,
           };
@@ -269,14 +317,16 @@ function ManhajiApp() {
         try {
           handleFirestoreError(error, OperationType.LIST, 'scheduleBlocks');
         } catch {
-          // Logged cleanly
+          // Logged safely
         }
       }
     );
 
     const unsubExams = onSnapshot(
       examsQuery,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        setExamsPending(snapshot.metadata.hasPendingWrites);
         const items: ExamReminder[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data();
           return {
@@ -288,6 +338,7 @@ function ManhajiApp() {
             examTime: String(data.examTime ?? ''),
             location: String(data.location ?? ''),
             notes: String(data.notes ?? ''),
+            isDeleted: Boolean(data.isDeleted),
             createdAt: data.createdAt ?? null,
             updatedAt: data.updatedAt ?? null,
           };
@@ -298,7 +349,7 @@ function ManhajiApp() {
         try {
           handleFirestoreError(error, OperationType.LIST, 'exams');
         } catch {
-          // Logged cleanly
+          // Logged safely
         }
       }
     );
@@ -322,21 +373,22 @@ function ManhajiApp() {
   );
 
   const handleGoogleSignIn = useCallback(async () => {
-    if (signingIn) return;
     if (!allowClientAction('auth-google', RATE_LIMITS.authPopup.maxCalls, RATE_LIMITS.authPopup.windowMs)) {
       setAuthError(COPY[languageRef.current].errorRateLimit);
       return;
     }
-    setSigningIn(true);
-    setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (error) {
-      setAuthError(getFriendlyAuthError(error, COPY[languageRef.current]));
-    } finally {
-      setSigningIn(false);
-    }
-  }, [signingIn]);
+    await runWithLock('auth-google-signin', async () => {
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        await signInWithGoogle();
+      } catch (error) {
+        setAuthError(getFriendlyAuthError(error, COPY[languageRef.current]));
+      } finally {
+        setSigningIn(false);
+      }
+    });
+  }, []);
 
   const handleGuestEnter = useCallback(() => {
     setAuthError(null);
@@ -351,7 +403,6 @@ function ManhajiApp() {
   }, []);
 
   const handleLinkGoogle = useCallback(async () => {
-    if (linkingGoogle) return;
     if (!allowClientAction('auth-link-google', RATE_LIMITS.migration.maxCalls, RATE_LIMITS.migration.windowMs)) {
       showToast(COPY[languageRef.current].errorRateLimit, 'error');
       return;
@@ -359,27 +410,31 @@ function ManhajiApp() {
     const currentGuest = guestDataRef.current;
     if (!currentGuest) return;
 
-    setLinkingGoogle(true);
-    migratingRef.current = true;
-    try {
-      const cred = await signInWithGoogle();
-      await migrateGuestDataToFirestore(cred.user, currentGuest, languageRef.current);
-      clearGuestWorkspace();
-      setGuestData(null);
-      setGuestMode(false);
-      if (currentGuest.educationStage) {
-        setEducationStage(currentGuest.educationStage);
+    await runWithLock('auth-link-google-lock', async () => {
+      setLinkingGoogle(true);
+      migratingRef.current = true;
+      try {
+        const cred = await signInWithGoogle();
+        const profile = await migrateGuestDataToFirestore(
+          cred.user,
+          currentGuest,
+          languageRef.current
+        );
+        clearGuestWorkspace();
+        setGuestData(null);
+        setGuestMode(false);
+        setEducationStage(profile.educationStage || currentGuest.educationStage);
+        setProfileReady(true);
+        showToast(COPY[languageRef.current].toastGuestLinked);
+      } catch (error) {
+        const friendly = getFriendlyAuthError(error, COPY[languageRef.current]);
+        showToast(friendly, 'error');
+      } finally {
+        migratingRef.current = false;
+        setLinkingGoogle(false);
       }
-      setProfileReady(true);
-      showToast(COPY[languageRef.current].toastGuestLinked);
-    } catch (error) {
-      const friendly = getFriendlyAuthError(error, COPY[languageRef.current]);
-      showToast(friendly, 'error');
-    } finally {
-      migratingRef.current = false;
-      setLinkingGoogle(false);
-    }
-  }, [linkingGoogle, showToast]);
+    });
+  }, [showToast]);
 
   const handleSignOut = useCallback(async () => {
     dismissToast();
@@ -392,7 +447,8 @@ function ManhajiApp() {
     }
     try {
       await signOutUser();
-    } catch {
+    } catch (error) {
+      logAppError('auth', error, 'sign-out');
       showToast(COPY[languageRef.current].errorSaveFailed, 'error');
     }
   }, [dismissToast, guestMode, showToast]);
@@ -418,130 +474,138 @@ function ManhajiApp() {
     [guestMode, uid, updateGuestState, showToast]
   );
 
-  // ---------- Task Handlers ----------
+  // ---------- Task Handlers (Deduplicated + Locked + Offline Queued) ----------
 
   const handleSaveTask = useCallback(
     async (input: TaskFormInput, existingTask: StudyTask | null) => {
-      if (guestMode) {
-        if (existingTask) {
-          updateGuestState((prev) => ({
-            ...prev,
-            tasks: prev.tasks.map((item) =>
-              item.id === existingTask.id ? { ...item, ...input } : item
-            ),
-          }));
-          showToast(COPY[languageRef.current].toastUpdated);
-        } else {
-          const newTask: StudyTask = {
-            id: generateValidId(),
-            ownerId: 'guest',
-            ...input,
-            status: 'todo',
-            isDeleted: false,
-            createdAt: null,
-            updatedAt: null,
-          };
-          updateGuestState((prev) => ({ ...prev, tasks: [newTask, ...prev.tasks] }));
-          showToast(COPY[languageRef.current].toastCreated);
-        }
-        return;
-      }
+      const fp = taskFingerprint(input.title, input.subject, input.dueDate);
+      const lockKey = existingTask ? `task-edit:${existingTask.id}` : `task-create:${fp}`;
 
-      if (!uid) return;
-      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
-        showToast(COPY[languageRef.current].errorRateLimit, 'error');
-        throw new Error('rate-limited');
-      }
-      try {
-        if (existingTask) {
-          const changed = await updateTaskDetails(existingTask, input);
-          if (changed) showToast(COPY[languageRef.current].toastUpdated);
-        } else {
-          await createTask(uid, input);
-          showToast(COPY[languageRef.current].toastCreated);
+      const result = await runWithLock(lockKey, async () => {
+        const activeList = guestMode
+          ? (guestDataRef.current?.tasks ?? []).filter((x) => !x.isDeleted)
+          : cloudTasksRef.current.filter((x) => !x.isDeleted);
+
+        if (!existingTask) {
+          const duplicate = activeList.some(
+            (x) => taskFingerprint(x.title, x.subject, x.dueDate) === fp
+          );
+          if (duplicate) {
+            showToast(COPY[languageRef.current].toastDuplicateSkipped);
+            return;
+          }
         }
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-        throw error;
-      }
+
+        if (guestMode) {
+          if (existingTask) {
+            updateGuestState((prev) => ({
+              ...prev,
+              tasks: prev.tasks.map((item) =>
+                item.id === existingTask.id ? { ...item, ...input } : item
+              ),
+            }));
+            showToast(COPY[languageRef.current].toastUpdated);
+          } else {
+            const newTask: StudyTask = {
+              id: generateValidId(),
+              ownerId: 'guest',
+              ...input,
+              status: 'todo',
+              isDeleted: false,
+              createdAt: null,
+              updatedAt: null,
+            };
+            updateGuestState((prev) => ({ ...prev, tasks: [newTask, ...prev.tasks] }));
+            showToast(COPY[languageRef.current].toastCreated);
+          }
+          return;
+        }
+
+        if (!uid) return;
+        if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+          showToast(COPY[languageRef.current].errorRateLimit, 'error');
+          throw new Error('rate-limited');
+        }
+        try {
+          if (existingTask) {
+            const changed = await updateTaskDetails(existingTask, input);
+            if (changed) showToast(COPY[languageRef.current].toastUpdated);
+          } else {
+            await createTask(uid, input);
+            showToast(COPY[languageRef.current].toastCreated);
+          }
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+          throw error;
+        }
+      });
+
+      if (!result.executed) return;
     },
     [guestMode, uid, updateGuestState, showToast]
   );
 
   const handleToggleTask = useCallback(
     async (task: StudyTask) => {
-      if (guestMode) {
-        const nextStatus = task.status === 'done' ? 'todo' : 'done';
-        updateGuestState((prev) => ({
-          ...prev,
-          tasks: prev.tasks.map((item) =>
-            item.id === task.id ? { ...item, status: nextStatus } : item
-          ),
-        }));
-        showToast(
-          nextStatus === 'done'
-            ? COPY[languageRef.current].toastCompleted
-            : COPY[languageRef.current].toastReopened
-        );
-        return;
-      }
+      await runWithLock(`task-toggle:${task.id}`, async () => {
+        if (guestMode) {
+          const nextStatus = task.status === 'done' ? 'todo' : 'done';
+          updateGuestState((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((item) =>
+              item.id === task.id ? { ...item, status: nextStatus } : item
+            ),
+          }));
+          showToast(
+            nextStatus === 'done'
+              ? COPY[languageRef.current].toastCompleted
+              : COPY[languageRef.current].toastReopened
+          );
+          return;
+        }
 
-      try {
-        const nextStatus = await toggleTaskStatus(task);
-        showToast(
-          nextStatus === 'done'
-            ? COPY[languageRef.current].toastCompleted
-            : COPY[languageRef.current].toastReopened
-        );
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-      }
+        try {
+          const nextStatus = await toggleTaskStatus(task);
+          showToast(
+            nextStatus === 'done'
+              ? COPY[languageRef.current].toastCompleted
+              : COPY[languageRef.current].toastReopened
+          );
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
     },
     [guestMode, updateGuestState, showToast]
   );
 
   const handleSoftDeleteTask = useCallback(
     async (task: StudyTask) => {
-      if (guestMode) {
-        updateGuestState((prev) => ({
-          ...prev,
-          tasks: prev.tasks.map((item) =>
-            item.id === task.id ? { ...item, isDeleted: true } : item
-          ),
-        }));
-        showToast(COPY[languageRef.current].toastDeleted, 'neutral', task.id);
-        return;
-      }
+      await runWithLock(`task-del:${task.id}`, async () => {
+        if (guestMode) {
+          updateGuestState((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((item) =>
+              item.id === task.id ? { ...item, isDeleted: true } : item
+            ),
+          }));
+          showToast(COPY[languageRef.current].toastDeleted, 'neutral', {
+            kind: 'task',
+            id: task.id,
+          });
+          return;
+        }
 
-      try {
-        await softDeleteTask(task.id);
-        showToast(COPY[languageRef.current].toastDeleted, 'neutral', task.id);
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-      }
-    },
-    [guestMode, updateGuestState, showToast]
-  );
-
-  const handleRestoreTask = useCallback(
-    async (taskId: string) => {
-      if (guestMode) {
-        updateGuestState((prev) => ({
-          ...prev,
-          tasks: prev.tasks.map((item) =>
-            item.id === taskId ? { ...item, isDeleted: false } : item
-          ),
-        }));
-        showToast(COPY[languageRef.current].toastRestored);
-        return;
-      }
-
-      try {
-        await restoreTask(taskId);
-        showToast(COPY[languageRef.current].toastRestored);
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-      }
+        try {
+          await softDeleteTask(task.id);
+          showToast(COPY[languageRef.current].toastDeleted, 'neutral', {
+            kind: 'task',
+            id: task.id,
+          });
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
     },
     [guestMode, updateGuestState, showToast]
   );
@@ -550,69 +614,99 @@ function ManhajiApp() {
 
   const handleSaveScheduleBlock = useCallback(
     async (input: ScheduleFormInput, existing: ScheduleBlock | null) => {
-      if (guestMode) {
-        if (existing) {
-          updateGuestState((prev) => ({
-            ...prev,
-            scheduleBlocks: prev.scheduleBlocks.map((b) =>
-              b.id === existing.id ? { ...b, ...input } : b
-            ),
-          }));
-          showToast(COPY[languageRef.current].toastSessionUpdated);
-        } else {
-          const newBlock: ScheduleBlock = {
-            id: generateValidId(),
-            ownerId: 'guest',
-            ...input,
-            createdAt: null,
-            updatedAt: null,
-          };
-          updateGuestState((prev) => ({
-            ...prev,
-            scheduleBlocks: [...prev.scheduleBlocks, newBlock],
-          }));
-          showToast(COPY[languageRef.current].toastSessionCreated);
-        }
-        return;
-      }
+      const fp = scheduleFingerprint(input.dayOfWeek, input.startTime, input.endTime, input.title);
+      const lockKey = existing ? `sched-edit:${existing.id}` : `sched-create:${fp}`;
 
-      if (!uid) return;
-      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
-        showToast(COPY[languageRef.current].errorRateLimit, 'error');
-        throw new Error('rate-limited');
-      }
-      try {
-        if (existing) {
-          const changed = await updateScheduleBlock(existing, input);
-          if (changed) showToast(COPY[languageRef.current].toastSessionUpdated);
-        } else {
-          await createScheduleBlock(uid, input);
-          showToast(COPY[languageRef.current].toastSessionCreated);
+      await runWithLock(lockKey, async () => {
+        const activeList = guestMode
+          ? (guestDataRef.current?.scheduleBlocks ?? []).filter((x) => !x.isDeleted)
+          : cloudScheduleRef.current.filter((x) => !x.isDeleted);
+
+        if (!existing) {
+          const duplicate = activeList.some(
+            (x) => scheduleFingerprint(x.dayOfWeek, x.startTime, x.endTime, x.title) === fp
+          );
+          if (duplicate) {
+            showToast(COPY[languageRef.current].toastDuplicateSkipped);
+            return;
+          }
         }
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-        throw error;
-      }
+
+        if (guestMode) {
+          if (existing) {
+            updateGuestState((prev) => ({
+              ...prev,
+              scheduleBlocks: prev.scheduleBlocks.map((b) =>
+                b.id === existing.id ? { ...b, ...input } : b
+              ),
+            }));
+            showToast(COPY[languageRef.current].toastSessionUpdated);
+          } else {
+            const newBlock: ScheduleBlock = {
+              id: generateValidId(),
+              ownerId: 'guest',
+              ...input,
+              isDeleted: false,
+              createdAt: null,
+              updatedAt: null,
+            };
+            updateGuestState((prev) => ({
+              ...prev,
+              scheduleBlocks: [...prev.scheduleBlocks, newBlock],
+            }));
+            showToast(COPY[languageRef.current].toastSessionCreated);
+          }
+          return;
+        }
+
+        if (!uid) return;
+        if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+          showToast(COPY[languageRef.current].errorRateLimit, 'error');
+          throw new Error('rate-limited');
+        }
+        try {
+          if (existing) {
+            const changed = await updateScheduleBlock(existing, input);
+            if (changed) showToast(COPY[languageRef.current].toastSessionUpdated);
+          } else {
+            await createScheduleBlock(uid, input);
+            showToast(COPY[languageRef.current].toastSessionCreated);
+          }
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+          throw error;
+        }
+      });
     },
     [guestMode, uid, updateGuestState, showToast]
   );
 
-  const handleDeleteScheduleBlock = useCallback(
+  const handleSoftDeleteScheduleBlock = useCallback(
     async (blockId: string) => {
-      if (guestMode) {
-        updateGuestState((prev) => ({
-          ...prev,
-          scheduleBlocks: prev.scheduleBlocks.filter((b) => b.id !== blockId),
-        }));
-        showToast(COPY[languageRef.current].toastSessionDeleted);
-        return;
-      }
-      try {
-        await deleteScheduleBlock(blockId);
-        showToast(COPY[languageRef.current].toastSessionDeleted);
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-      }
+      await runWithLock(`sched-del:${blockId}`, async () => {
+        if (guestMode) {
+          updateGuestState((prev) => ({
+            ...prev,
+            scheduleBlocks: prev.scheduleBlocks.map((b) =>
+              b.id === blockId ? { ...b, isDeleted: true } : b
+            ),
+          }));
+          showToast(COPY[languageRef.current].toastSessionDeleted, 'neutral', {
+            kind: 'schedule',
+            id: blockId,
+          });
+          return;
+        }
+        try {
+          await softDeleteScheduleBlock(blockId);
+          showToast(COPY[languageRef.current].toastSessionDeleted, 'neutral', {
+            kind: 'schedule',
+            id: blockId,
+          });
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
     },
     [guestMode, updateGuestState, showToast]
   );
@@ -621,64 +715,160 @@ function ManhajiApp() {
 
   const handleSaveExam = useCallback(
     async (input: ExamFormInput, existing: ExamReminder | null) => {
-      if (guestMode) {
-        if (existing) {
-          updateGuestState((prev) => ({
-            ...prev,
-            exams: prev.exams.map((ex) => (ex.id === existing.id ? { ...ex, ...input } : ex)),
-          }));
-          showToast(COPY[languageRef.current].toastExamUpdated);
-        } else {
-          const newExam: ExamReminder = {
-            id: generateValidId(),
-            ownerId: 'guest',
-            ...input,
-            createdAt: null,
-            updatedAt: null,
-          };
-          updateGuestState((prev) => ({ ...prev, exams: [...prev.exams, newExam] }));
-          showToast(COPY[languageRef.current].toastExamCreated);
-        }
-        return;
-      }
+      const fp = examFingerprint(input.title, input.subject, input.examDate);
+      const lockKey = existing ? `exam-edit:${existing.id}` : `exam-create:${fp}`;
 
-      if (!uid) return;
-      if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
-        showToast(COPY[languageRef.current].errorRateLimit, 'error');
-        throw new Error('rate-limited');
-      }
-      try {
-        if (existing) {
-          const changed = await updateExamReminder(existing, input);
-          if (changed) showToast(COPY[languageRef.current].toastExamUpdated);
-        } else {
-          await createExamReminder(uid, input);
-          showToast(COPY[languageRef.current].toastExamCreated);
+      await runWithLock(lockKey, async () => {
+        const activeList = guestMode
+          ? (guestDataRef.current?.exams ?? []).filter((x) => !x.isDeleted)
+          : cloudExamsRef.current.filter((x) => !x.isDeleted);
+
+        if (!existing) {
+          const duplicate = activeList.some(
+            (x) => examFingerprint(x.title, x.subject, x.examDate) === fp
+          );
+          if (duplicate) {
+            showToast(COPY[languageRef.current].toastDuplicateSkipped);
+            return;
+          }
         }
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-        throw error;
-      }
+
+        if (guestMode) {
+          if (existing) {
+            updateGuestState((prev) => ({
+              ...prev,
+              exams: prev.exams.map((ex) => (ex.id === existing.id ? { ...ex, ...input } : ex)),
+            }));
+            showToast(COPY[languageRef.current].toastExamUpdated);
+          } else {
+            const newExam: ExamReminder = {
+              id: generateValidId(),
+              ownerId: 'guest',
+              ...input,
+              isDeleted: false,
+              createdAt: null,
+              updatedAt: null,
+            };
+            updateGuestState((prev) => ({ ...prev, exams: [...prev.exams, newExam] }));
+            showToast(COPY[languageRef.current].toastExamCreated);
+          }
+          return;
+        }
+
+        if (!uid) return;
+        if (!allowClientAction('firestore-write', RATE_LIMITS.dataWrite.maxCalls, RATE_LIMITS.dataWrite.windowMs)) {
+          showToast(COPY[languageRef.current].errorRateLimit, 'error');
+          throw new Error('rate-limited');
+        }
+        try {
+          if (existing) {
+            const changed = await updateExamReminder(existing, input);
+            if (changed) showToast(COPY[languageRef.current].toastExamUpdated);
+          } else {
+            await createExamReminder(uid, input);
+            showToast(COPY[languageRef.current].toastExamCreated);
+          }
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+          throw error;
+        }
+      });
     },
     [guestMode, uid, updateGuestState, showToast]
   );
 
-  const handleDeleteExam = useCallback(
+  const handleSoftDeleteExam = useCallback(
     async (examId: string) => {
-      if (guestMode) {
-        updateGuestState((prev) => ({
-          ...prev,
-          exams: prev.exams.filter((ex) => ex.id !== examId),
-        }));
-        showToast(COPY[languageRef.current].toastExamDeleted);
-        return;
-      }
-      try {
-        await deleteExamReminder(examId);
-        showToast(COPY[languageRef.current].toastExamDeleted);
-      } catch (error) {
-        showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
-      }
+      await runWithLock(`exam-del:${examId}`, async () => {
+        if (guestMode) {
+          updateGuestState((prev) => ({
+            ...prev,
+            exams: prev.exams.map((ex) => (ex.id === examId ? { ...ex, isDeleted: true } : ex)),
+          }));
+          showToast(COPY[languageRef.current].toastExamDeleted, 'neutral', {
+            kind: 'exam',
+            id: examId,
+          });
+          return;
+        }
+        try {
+          await softDeleteExamReminder(examId);
+          showToast(COPY[languageRef.current].toastExamDeleted, 'neutral', {
+            kind: 'exam',
+            id: examId,
+          });
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
+    },
+    [guestMode, updateGuestState, showToast]
+  );
+
+  // ---------- Unified Recoverable Restore & Permanent Delete ----------
+
+  const handleRestoreItem = useCallback(
+    async (kind: TrashItemKind, id: string) => {
+      await runWithLock(`restore:${kind}:${id}`, async () => {
+        if (guestMode) {
+          updateGuestState((prev) => ({
+            ...prev,
+            tasks:
+              kind === 'task'
+                ? prev.tasks.map((x) => (x.id === id ? { ...x, isDeleted: false } : x))
+                : prev.tasks,
+            scheduleBlocks:
+              kind === 'schedule'
+                ? prev.scheduleBlocks.map((x) => (x.id === id ? { ...x, isDeleted: false } : x))
+                : prev.scheduleBlocks,
+            exams:
+              kind === 'exam'
+                ? prev.exams.map((x) => (x.id === id ? { ...x, isDeleted: false } : x))
+                : prev.exams,
+          }));
+          showToast(COPY[languageRef.current].toastRestored);
+          return;
+        }
+
+        try {
+          if (kind === 'task') await restoreTask(id);
+          else if (kind === 'schedule') await restoreScheduleBlock(id);
+          else await restoreExamReminder(id);
+          showToast(COPY[languageRef.current].toastRestored);
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
+    },
+    [guestMode, updateGuestState, showToast]
+  );
+
+  const handlePermanentDeleteItem = useCallback(
+    async (kind: TrashItemKind, id: string) => {
+      await runWithLock(`hard-del:${kind}:${id}`, async () => {
+        if (guestMode) {
+          updateGuestState((prev) => ({
+            ...prev,
+            tasks: kind === 'task' ? prev.tasks.filter((x) => x.id !== id) : prev.tasks,
+            scheduleBlocks:
+              kind === 'schedule'
+                ? prev.scheduleBlocks.filter((x) => x.id !== id)
+                : prev.scheduleBlocks,
+            exams: kind === 'exam' ? prev.exams.filter((x) => x.id !== id) : prev.exams,
+          }));
+          showToast(COPY[languageRef.current].toastItemPermanentDeleted);
+          return;
+        }
+
+        try {
+          if (kind === 'task') await hardDeleteTask(id);
+          else if (kind === 'schedule') await hardDeleteScheduleBlock(id);
+          else await hardDeleteExamReminder(id);
+          showToast(COPY[languageRef.current].toastItemPermanentDeleted);
+        } catch (error) {
+          showToast(getFriendlyDataError(error, COPY[languageRef.current]), 'error');
+        }
+      });
     },
     [guestMode, updateGuestState, showToast]
   );
@@ -725,6 +915,8 @@ function ManhajiApp() {
     <WorkspaceView
       user={user}
       isGuest={guestMode}
+      isOnline={isOnline}
+      hasPendingWrites={hasPendingWrites}
       guestExpiresAt={guestData?.expiresAt ?? null}
       linkingGoogle={linkingGoogle}
       educationStage={educationStage}
@@ -745,11 +937,12 @@ function ManhajiApp() {
       onSaveTask={handleSaveTask}
       onToggleTask={handleToggleTask}
       onSoftDeleteTask={handleSoftDeleteTask}
-      onRestoreTask={handleRestoreTask}
       onSaveScheduleBlock={handleSaveScheduleBlock}
-      onDeleteScheduleBlock={handleDeleteScheduleBlock}
+      onSoftDeleteScheduleBlock={handleSoftDeleteScheduleBlock}
       onSaveExam={handleSaveExam}
-      onDeleteExam={handleDeleteExam}
+      onSoftDeleteExam={handleSoftDeleteExam}
+      onRestoreItem={handleRestoreItem}
+      onPermanentDeleteItem={handlePermanentDeleteItem}
     />
   );
 }

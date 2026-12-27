@@ -194,6 +194,10 @@
           "minLength": 0,
           "maxLength": 300
         },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Optional soft-delete marker allowing safe recovery."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -274,6 +278,10 @@
           "description": "Optional revision notes or exam coverage.",
           "minLength": 0,
           "maxLength": 400
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Optional soft-delete marker allowing safe recovery."
         },
         "createdAt": {
           "type": "string",

@@ -170,6 +170,7 @@ service cloud.firestore {
           'title',
           'subject',
           'notes',
+          'isDeleted',
           'createdAt',
           'updatedAt'
         ])
@@ -191,6 +192,7 @@ service cloud.firestore {
         && data.subject.size() <= 80
         && data.notes is string
         && data.notes.size() <= 300
+        && (!('isDeleted' in data) || data.isDeleted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -217,6 +219,7 @@ service cloud.firestore {
           'examTime',
           'location',
           'notes',
+          'isDeleted',
           'createdAt',
           'updatedAt'
         ])
@@ -236,6 +239,7 @@ service cloud.firestore {
         && data.location.size() <= 100
         && data.notes is string
         && data.notes.size() <= 400
+        && (!('isDeleted' in data) || data.isDeleted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -340,6 +344,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(blockId)
         && isValidScheduleBlock(incoming(), blockId)
+        && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -351,15 +356,24 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'dayOfWeek',
-          'startTime',
-          'endTime',
-          'title',
-          'subject',
-          'notes',
-          'updatedAt'
-        ]);
+        && (
+          // Action 1: Edit session details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'dayOfWeek',
+            'startTime',
+            'endTime',
+            'title',
+            'subject',
+            'notes',
+            'updatedAt'
+          ])
+          ||
+          // Action 2: Soft-delete or restore session
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isDeleted',
+            'updatedAt'
+          ])
+        );
 
       allow delete: if isValidId(blockId)
         && isVerifiedUser()
@@ -379,6 +393,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(examId)
         && isValidExamReminder(incoming(), examId)
+        && (!('isDeleted' in incoming()) || incoming().isDeleted == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -390,15 +405,24 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'title',
-          'subject',
-          'examDate',
-          'examTime',
-          'location',
-          'notes',
-          'updatedAt'
-        ]);
+        && (
+          // Action 1: Edit exam details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'subject',
+            'examDate',
+            'examTime',
+            'location',
+            'notes',
+            'updatedAt'
+          ])
+          ||
+          // Action 2: Soft-delete or restore exam
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isDeleted',
+            'updatedAt'
+          ])
+        );
 
       allow delete: if isValidId(examId)
         && isVerifiedUser()

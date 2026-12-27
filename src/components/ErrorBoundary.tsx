@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { logAppError } from '../lib/errorLogger';
 import { COPY, getInitialLanguage } from '../lib/i18n';
 
 interface Props {
@@ -17,6 +18,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {
+    logAppError('ui', error, 'error-boundary');
     if (import.meta.env.DEV) {
       console.error('UI ErrorBoundary caught:', error.message, info.componentStack);
     }

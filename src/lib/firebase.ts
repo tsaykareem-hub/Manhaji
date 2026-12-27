@@ -1,11 +1,39 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { logAppError } from './errorLogger';
 import type { TranslationCopy } from './i18n';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createResilientFirestore(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch (error) {
+    // Fallback gracefully in restricted/private browsing contexts where IndexedDB is blocked
+    logAppError('offline', error, 'persistent-cache-fallback');
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createResilientFirestore();
 export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
@@ -59,6 +87,9 @@ export function handleFirestoreError(
     operationType,
     path,
   };
+
+  logAppError('firestore', error, `${operationType} ${path ?? ''}`.trim());
+
   if (import.meta.env.DEV) {
     console.error('Firestore Error: ', JSON.stringify(errInfo));
   }
@@ -66,6 +97,7 @@ export function handleFirestoreError(
 }
 
 export function getFriendlyAuthError(error: unknown, t: TranslationCopy): string {
+  logAppError('auth', error, 'google-sign-in');
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)

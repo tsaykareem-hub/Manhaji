@@ -1,15 +1,25 @@
 import type { User } from 'firebase/auth';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  examFingerprint,
+  scheduleFingerprint,
+  taskFingerprint,
+} from '../lib/idempotency';
 import type { Language, TaskPriority, TaskStatus } from '../lib/i18n';
 import {
   generateValidId,
@@ -46,6 +56,7 @@ export interface ScheduleBlock {
   title: string;
   subject: string;
   notes: string;
+  isDeleted: boolean;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -59,6 +70,7 @@ export interface ExamReminder {
   examTime: string;
   location: string;
   notes: string;
+  isDeleted: boolean;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -151,7 +163,7 @@ export async function updateUserStage(uid: string, stage: EducationStage): Promi
   }
 }
 
-// ---------- Tasks CRUD ----------
+// ---------- Tasks CRUD & Recoverable Soft Delete ----------
 
 export async function createTask(uid: string, input: TaskFormInput): Promise<string> {
   const taskId = generateValidId();
@@ -249,7 +261,7 @@ export async function hardDeleteTask(taskId: string): Promise<void> {
   }
 }
 
-// ---------- Weekly Schedule CRUD ----------
+// ---------- Weekly Schedule CRUD & Recoverable Soft Delete ----------
 
 export async function createScheduleBlock(uid: string, input: ScheduleFormInput): Promise<string> {
   const blockId = generateValidId();
@@ -264,6 +276,7 @@ export async function createScheduleBlock(uid: string, input: ScheduleFormInput)
       title: input.title,
       subject: input.subject,
       notes: input.notes,
+      isDeleted: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -304,7 +317,31 @@ export async function updateScheduleBlock(
   }
 }
 
-export async function deleteScheduleBlock(blockId: string): Promise<void> {
+export async function softDeleteScheduleBlock(blockId: string): Promise<void> {
+  const path = `scheduleBlocks/${blockId}`;
+  try {
+    await updateDoc(doc(db, 'scheduleBlocks', blockId), {
+      isDeleted: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function restoreScheduleBlock(blockId: string): Promise<void> {
+  const path = `scheduleBlocks/${blockId}`;
+  try {
+    await updateDoc(doc(db, 'scheduleBlocks', blockId), {
+      isDeleted: false,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function hardDeleteScheduleBlock(blockId: string): Promise<void> {
   const path = `scheduleBlocks/${blockId}`;
   try {
     await deleteDoc(doc(db, 'scheduleBlocks', blockId));
@@ -313,7 +350,7 @@ export async function deleteScheduleBlock(blockId: string): Promise<void> {
   }
 }
 
-// ---------- Exams CRUD ----------
+// ---------- Exams CRUD & Recoverable Soft Delete ----------
 
 export async function createExamReminder(uid: string, input: ExamFormInput): Promise<string> {
   const examId = generateValidId();
@@ -328,6 +365,7 @@ export async function createExamReminder(uid: string, input: ExamFormInput): Pro
       examTime: input.examTime,
       location: input.location,
       notes: input.notes,
+      isDeleted: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -368,7 +406,31 @@ export async function updateExamReminder(
   }
 }
 
-export async function deleteExamReminder(examId: string): Promise<void> {
+export async function softDeleteExamReminder(examId: string): Promise<void> {
+  const path = `exams/${examId}`;
+  try {
+    await updateDoc(doc(db, 'exams', examId), {
+      isDeleted: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function restoreExamReminder(examId: string): Promise<void> {
+  const path = `exams/${examId}`;
+  try {
+    await updateDoc(doc(db, 'exams', examId), {
+      isDeleted: false,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function hardDeleteExamReminder(examId: string): Promise<void> {
   const path = `exams/${examId}`;
   try {
     await deleteDoc(doc(db, 'exams', examId));
@@ -377,91 +439,143 @@ export async function deleteExamReminder(examId: string): Promise<void> {
   }
 }
 
-// ---------- Guest -> Google Migration ----------
+// ---------- Idempotent Guest -> Google Migration (Zero Duplicates) ----------
 
 export async function migrateGuestDataToFirestore(
   user: User,
   guestData: GuestWorkspaceData,
   language: Language
-): Promise<void> {
+): Promise<SyncedUserProfile> {
   const uid = user.uid;
-  await syncUserProfile(user, language, guestData.educationStage);
+  const profile = await syncUserProfile(user, language, guestData.educationStage);
 
-  const ops: Array<{ collection: string; id: string; payload: Record<string, unknown> }> = [];
-
-  for (const task of guestData.tasks) {
-    if (task.isDeleted) continue;
-    const newId = generateValidId();
-    ops.push({
-      collection: 'tasks',
-      id: newId,
-      payload: {
-        id: newId,
-        ownerId: uid,
-        title: task.title,
-        subject: task.subject,
-        notes: task.notes,
-        dueDate: task.dueDate,
-        priority: task.priority,
-        status: task.status,
-        isDeleted: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-    });
-  }
-
-  for (const block of guestData.scheduleBlocks) {
-    const newId = generateValidId();
-    ops.push({
-      collection: 'scheduleBlocks',
-      id: newId,
-      payload: {
-        id: newId,
-        ownerId: uid,
-        dayOfWeek: block.dayOfWeek,
-        startTime: block.startTime,
-        endTime: block.endTime,
-        title: block.title,
-        subject: block.subject,
-        notes: block.notes,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-    });
-  }
-
-  for (const exam of guestData.exams) {
-    const newId = generateValidId();
-    ops.push({
-      collection: 'exams',
-      id: newId,
-      payload: {
-        id: newId,
-        ownerId: uid,
-        title: exam.title,
-        subject: exam.subject,
-        examDate: exam.examDate,
-        examTime: exam.examTime,
-        location: exam.location,
-        notes: exam.notes,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-    });
-  }
-
-  // Commit in safe chunks well under Firestore's 500-op batch ceiling
-  const CHUNK_SIZE = 200;
   try {
+    // Load existing user records once to prevent duplicates across retries or second devices
+    const [existingTasksSnap, existingScheduleSnap, existingExamsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'tasks'), where('ownerId', '==', uid), limit(100))),
+      getDocs(query(collection(db, 'scheduleBlocks'), where('ownerId', '==', uid), limit(100))),
+      getDocs(query(collection(db, 'exams'), where('ownerId', '==', uid), limit(50))),
+    ]);
+
+    const taskPrints = new Set<string>(
+      existingTasksSnap.docs
+        .map((d) => d.data())
+        .filter((d) => !d.isDeleted)
+        .map((d) =>
+          taskFingerprint(String(d.title ?? ''), String(d.subject ?? ''), String(d.dueDate ?? ''))
+        )
+    );
+
+    const schedulePrints = new Set<string>(
+      existingScheduleSnap.docs
+        .map((d) => d.data())
+        .filter((d) => !d.isDeleted)
+        .map((d) =>
+          scheduleFingerprint(
+            Number(d.dayOfWeek ?? 0),
+            String(d.startTime ?? ''),
+            String(d.endTime ?? ''),
+            String(d.title ?? '')
+          )
+        )
+    );
+
+    const examPrints = new Set<string>(
+      existingExamsSnap.docs
+        .map((d) => d.data())
+        .filter((d) => !d.isDeleted)
+        .map((d) =>
+          examFingerprint(String(d.title ?? ''), String(d.subject ?? ''), String(d.examDate ?? ''))
+        )
+    );
+
+    const ops: Array<{ collection: string; id: string; payload: Record<string, unknown> }> = [];
+
+    for (const task of guestData.tasks) {
+      if (task.isDeleted) continue;
+      const fp = taskFingerprint(task.title, task.subject, task.dueDate);
+      if (taskPrints.has(fp)) continue;
+      taskPrints.add(fp);
+      const newId = generateValidId();
+      ops.push({
+        collection: 'tasks',
+        id: newId,
+        payload: {
+          id: newId,
+          ownerId: uid,
+          title: task.title,
+          subject: task.subject,
+          notes: task.notes,
+          dueDate: task.dueDate,
+          priority: task.priority,
+          status: task.status,
+          isDeleted: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const block of guestData.scheduleBlocks) {
+      if (block.isDeleted) continue;
+      const fp = scheduleFingerprint(block.dayOfWeek, block.startTime, block.endTime, block.title);
+      if (schedulePrints.has(fp)) continue;
+      schedulePrints.add(fp);
+      const newId = generateValidId();
+      ops.push({
+        collection: 'scheduleBlocks',
+        id: newId,
+        payload: {
+          id: newId,
+          ownerId: uid,
+          dayOfWeek: block.dayOfWeek,
+          startTime: block.startTime,
+          endTime: block.endTime,
+          title: block.title,
+          subject: block.subject,
+          notes: block.notes,
+          isDeleted: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    for (const exam of guestData.exams) {
+      if (exam.isDeleted) continue;
+      const fp = examFingerprint(exam.title, exam.subject, exam.examDate);
+      if (examPrints.has(fp)) continue;
+      examPrints.add(fp);
+      const newId = generateValidId();
+      ops.push({
+        collection: 'exams',
+        id: newId,
+        payload: {
+          id: newId,
+          ownerId: uid,
+          title: exam.title,
+          subject: exam.subject,
+          examDate: exam.examDate,
+          examTime: exam.examTime,
+          location: exam.location,
+          notes: exam.notes,
+          isDeleted: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
+
+    const CHUNK_SIZE = 200;
     for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
       const batch = writeBatch(db);
-      const slice = ops.slice(i, i + CHUNK_SIZE);
-      for (const op of slice) {
+      for (const op of ops.slice(i, i + CHUNK_SIZE)) {
         batch.set(doc(db, op.collection, op.id), op.payload);
       }
       await batch.commit();
     }
+
+    return profile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'migration');
   }
