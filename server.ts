@@ -81,7 +81,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 // ---------- Block Sensitive Files & Dotfiles ----------
-const BLOCKED_PATH_PATTERN = /^\/(\.|package\.json|package-lock\.json|bun\.lock|tsconfig\.json|vite\.config\.ts|server\.ts|eslint\.config\.js|firestore\.rules|firebase-blueprint\.json|firebase-applet-config\.json|security_spec\.md|metadata\.json)/i;
+const BLOCKED_PATH_PATTERN = /^\/(\.|scripts(\/|$)|package\.json|package-lock\.json|bun\.lock|tsconfig\.json|vite\.config\.ts|server\.ts|eslint\.config\.js|firestore\.rules|firebase-blueprint\.json|firebase-applet-config\.json|security_spec\.md|metadata\.json)/i;
 
 app.use((req: Request, res: Response, next: NextFunction) => {
   let decodedPath = '';

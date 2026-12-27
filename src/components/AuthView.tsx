@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, BookOpen, Loader2 } from 'lucide-react';
+import { AlertCircle, BookOpen, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import type { Language, TranslationCopy } from '../lib/i18n';
 import { LanguageToggle } from './LanguageToggle';
+import { PrivacyPolicyModal } from './PrivacyPolicyModal';
 
 interface AuthViewProps {
   language: Language;
@@ -12,6 +13,7 @@ interface AuthViewProps {
   onGuestEnter: () => void;
   signingIn: boolean;
   authError: string | null;
+  statusNotice?: string | null;
 }
 
 const HERO_IMAGE_SRC = '/src/assets/images/study_desk_hero_1798373661779.jpg';
@@ -24,8 +26,10 @@ export function AuthView({
   onGuestEnter,
   signingIn,
   authError,
+  statusNotice,
 }: AuthViewProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FB] text-slate-900">
@@ -114,6 +118,18 @@ export function AuthView({
                 </motion.div>
               )}
 
+              {statusNotice && !authError && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  role="status"
+                  className="w-full max-w-md flex items-start gap-2.5 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm"
+                >
+                  <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <span>{statusNotice}</span>
+                </motion.div>
+              )}
+
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-md">
                 {t.guestHint}
               </p>
@@ -167,10 +183,20 @@ export function AuthView({
       </main>
 
       <footer className="w-full border-t border-slate-200/80 py-6">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 flex items-center justify-between text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
           <span>{t.footerCopyright}</span>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-[#1D4ED8] font-medium transition-colors cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.privacyLink}</span>
+          </button>
         </div>
       </footer>
+
+      <PrivacyPolicyModal open={privacyOpen} t={t} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 }

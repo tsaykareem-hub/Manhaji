@@ -338,6 +338,54 @@ export interface TranslationCopy {
   footerCopyright: string;
   loadingSession: string;
   clearSearch: string;
+
+  // Phase 5: Privacy Policy
+  privacyLink: string;
+  privacyTitle: string;
+  privacyUpdated: string;
+  privacyIntro: string;
+  privacySections: Array<{ title: string; body: string }>;
+
+  // Phase 5: Account & Data Deletion
+  deleteAccountBtn: string;
+  deleteAccountGuestBtn: string;
+  deleteAccountTitle: string;
+  deleteAccountGuestTitle: string;
+  deleteAccountWarning: string;
+  deleteAccountGuestWarning: string;
+  deleteAccountItems: string[];
+  deleteAccountConfirmWord: string;
+  deleteAccountConfirmLabel: string;
+  deleteAccountAction: string;
+  deletingAccount: string;
+  toastAccountDeleted: string;
+  toastGuestDataCleared: string;
+  errorDeleteAccountCancelled: string;
+  errorDeleteAccountFailed: string;
+
+  // Phase 5: Report a Problem
+  reportIssueBtn: string;
+  reportTitle: string;
+  reportSubtitle: string;
+  reportCategoryLabel: string;
+  reportCategories: Record<'bug' | 'suggestion' | 'account' | 'other', string>;
+  reportPageLabel: string;
+  reportPages: Record<'tasks' | 'schedule' | 'exams' | 'timer' | 'account' | 'other', string>;
+  reportDescriptionLabel: string;
+  reportDescriptionPlaceholder: string;
+  reportIncludeDiagnostics: string;
+  reportDiagnosticsHint: string;
+  reportSubmitBtn: string;
+  reportSubmitting: string;
+  reportCopyBtn: string;
+  reportGuestNotice: string;
+  reportSuccessTitle: string;
+  reportSuccessBody: string;
+  toastReportSubmitted: string;
+  toastReportCopied: string;
+  errorReportTooShort: string;
+  errorReportTooLong: string;
+  errorReportFailed: string;
 }
 
 export const COPY: Record<Language, TranslationCopy> = {
@@ -559,6 +607,93 @@ export const COPY: Record<Language, TranslationCopy> = {
     footerCopyright: '© 2026 منهجي · Manhaji',
     loadingSession: 'جارٍ تحضير مساحتك الدراسية...',
     clearSearch: 'مسح البحث',
+
+    privacyLink: 'سياسة الخصوصية',
+    privacyTitle: 'سياسة الخصوصية',
+    privacyUpdated: 'آخر تحديث: ديسمبر 2026',
+    privacyIntro:
+      'صُمّم «منهجي» ليكون مساحة دراسة آمنة وبسيطة للطلاب. نجمع أقل قدر ممكن من البيانات لتشغيل خطتك الدراسية فقط، ولا نبيع بياناتك أو نعرض أي إعلانات.',
+    privacySections: [
+      {
+        title: '1. ما البيانات التي نجمعها؟',
+        body: 'عند تسجيل الدخول بحساب Google نحفظ اسمك الظاهر وبريدك الإلكتروني والمرحلة الدراسية واللغة المفضلة، بالإضافة إلى المحتوى الذي تدخله بنفسك (المهام، الجدول الأسبوعي، والامتحانات). أما عند الدخول كضيف فلا نجمع اسمك أو بريدك الإلكتروني إطلاقاً.',
+      },
+      {
+        title: '2. من يستطيع رؤية بياناتك؟',
+        body: 'بياناتك معزولة ومربوطة بحسابك فقط؛ لا يمكن لأي طالب أو مستخدم آخر قراءتها أو تعديلها. كما يحتفظ المتصفح بسجل أخطاء تقني محدود يخفي البريد والمفاتيح والملاحظات للمساعدة في حل الأعطال فقط.',
+      },
+      {
+        title: '3. مدة حفظ البيانات',
+        body: '• وضع الضيف: تُحفظ بياناتك على جهازك فقط لمدة 24 ساعة، ثم تُحذف تلقائياً عند انتهاء المدة أو عند الخروج.\n• حساب Google: تبقى بياناتك محفوظة طالما حسابك نشطاً، حتى تحذف أي عنصر نهائياً أو تحذف حسابك بالكامل.\n• النسخ الاحتياطية اليومية (إن فعّلها المشرف): تُحفظ مؤقتاً حسب مدة الاحتفاظ المحددة في الخادم (مثلاً 7 إلى 30 يوماً) ثم تُحذف تلقائياً.\n• بلاغات المشاكل: تُحفظ مرتبطة بحسابك للمراجعة فقط وتُحذف عند حذف حسابك.',
+      },
+      {
+        title: '4. العمل بدون إنترنت',
+        body: 'يحفظ التطبيق نسخة محلية من بياناتك ضمن تخزين المتصفح الخاص بموقعك حتى لا يضيع شغلك عند انقطاع الشبكة، وتتم مزامنتها تلقائياً عند عودة الاتصال.',
+      },
+      {
+        title: '5. حقوقك والتحكم في بياناتك',
+        body: 'يمكنك تعديل بياناتك، استعادة العناصر من «المحذوفات»، أو حذف الحساب وجميع بياناته نهائياً في أي وقت من زر «حذف الحساب نهائياً» أسفل الصفحة.',
+      },
+    ],
+
+    deleteAccountBtn: 'حذف الحساب نهائياً',
+    deleteAccountGuestBtn: 'مسح بيانات الضيف',
+    deleteAccountTitle: 'حذف الحساب وجميع البيانات نهائياً',
+    deleteAccountGuestTitle: 'مسح جميع بيانات جلسة الضيف',
+    deleteAccountWarning:
+      'هذا الإجراء نهائي ولا يمكن التراجع عنه. سنطلب تأكيد هويتك عبر Google قبل البدء حتى لا يُحذف أي شيء بالخطأ.',
+    deleteAccountGuestWarning:
+      'سيتم مسح جميع المهام وجلسات الجدول والامتحانات المحفوظة على هذا المتصفح فوراً.',
+    deleteAccountItems: [
+      'ملفك الشخصي (الاسم، البريد، المرحلة، واللغة)',
+      'جميع المهام الدراسية (النشطة والمحذوفة)',
+      'جميع حصص الجدول الأسبوعي وتذكيرات الامتحانات',
+      'بلاغات المشاكل والبيانات المحلية وسجل الأخطاء',
+    ],
+    deleteAccountConfirmWord: 'حذف',
+    deleteAccountConfirmLabel: 'للتأكيد، اكتب كلمة «حذف» في الخانة التالية:',
+    deleteAccountAction: 'نعم، احذف الحساب نهائياً',
+    deletingAccount: 'جارٍ الحذف النهائي...',
+    toastAccountDeleted: 'تم حذف حسابك وجميع بياناتك نهائياً.',
+    toastGuestDataCleared: 'تم مسح جميع بيانات الضيف من هذا الجهاز.',
+    errorDeleteAccountCancelled: 'تم إلغاء تأكيد الهوية، ولم يُحذف أي شيء من حسابك.',
+    errorDeleteAccountFailed: 'تعذر إتمام حذف الحساب الآن. تحقق من اتصالك وحاول مجدداً.',
+
+    reportIssueBtn: 'الإبلاغ عن مشكلة',
+    reportTitle: 'الإبلاغ عن مشكلة أو اقتراح',
+    reportSubtitle: 'أخبرنا بما واجهته لنحسّن التطبيق باستمرار. لا تكتب كلمات سر أو معلومات شخصية.',
+    reportCategoryLabel: 'نوع البلاغ',
+    reportCategories: {
+      bug: 'مشكلة تقنية',
+      suggestion: 'اقتراح تحسين',
+      account: 'الحساب والمزامنة',
+      other: 'أخرى',
+    },
+    reportPageLabel: 'القسم',
+    reportPages: {
+      tasks: 'المهام',
+      schedule: 'الجدول الأسبوعي',
+      exams: 'الامتحانات',
+      timer: 'مؤقت الدراسة',
+      account: 'الحساب والخصوصية',
+      other: 'عام',
+    },
+    reportDescriptionLabel: 'وصف المشكلة',
+    reportDescriptionPlaceholder: 'اشرح باختصار ماذا حدث وما الخطوة التي سبقته...',
+    reportIncludeDiagnostics: 'إرفاق رمز الخطأ التقني فقط (إن وُجد)',
+    reportDiagnosticsHint: 'لا يتضمن البريد الإلكتروني أو المهام أو أي بيانات شخصية.',
+    reportSubmitBtn: 'إرسال البلاغ',
+    reportSubmitting: 'جارٍ الإرسال...',
+    reportCopyBtn: 'نسخ البلاغ لإرساله للمشرف',
+    reportGuestNotice:
+      'أنت في وضع الضيف؛ يمكنك نسخ تفاصيل البلاغ لإرساله إلى منسّق المدرسة أو تسجيل الدخول بحساب Google لإرساله مباشرة داخل التطبيق.',
+    reportSuccessTitle: 'وصلنا بلاغك، شكراً لك!',
+    reportSuccessBody: 'تم حفظ بلاغك بأمان. يمكنك إغلاق هذه النافذة ومتابعة دراستك.',
+    toastReportSubmitted: 'تم إرسال البلاغ بنجاح.',
+    toastReportCopied: 'تم نسخ نص البلاغ.',
+    errorReportTooShort: 'يرجى كتابة وصف أوضح (5 أحرف على الأقل).',
+    errorReportTooLong: 'وصف المشكلة طويل جداً (الحد الأقصى 1000 حرف).',
+    errorReportFailed: 'تعذر إرسال البلاغ الآن. يرجى المحاولة بعد قليل.',
   },
   en: {
     brand: 'Manhaji',
@@ -778,5 +913,92 @@ export const COPY: Record<Language, TranslationCopy> = {
     footerCopyright: '© 2026 منهجي · Manhaji',
     loadingSession: 'Preparing your study space...',
     clearSearch: 'Clear search',
+
+    privacyLink: 'Privacy Policy',
+    privacyTitle: 'Privacy Policy',
+    privacyUpdated: 'Last updated: December 2026',
+    privacyIntro:
+      'Manhaji is built as a calm, private study planner for students. We collect only the minimum data needed to run your study plan—no ads and no selling of personal data.',
+    privacySections: [
+      {
+        title: '1. What data do we collect?',
+        body: 'When you sign in with Google, we store your display name, email address, chosen study stage, language preference, and the study records you add (tasks, weekly schedule, and exams). In Guest mode we do not collect your name or email at all.',
+      },
+      {
+        title: '2. Who can see your data?',
+        body: 'Your records are isolated to your private account—no other student or user can read or edit them. Your browser also keeps a small error log that redacts emails, keys, and notes purely to help troubleshoot crashes.',
+      },
+      {
+        title: '3. How long is data kept?',
+        body: '• Guest mode: saved only on your device for 24 hours, then automatically cleared when expired or when you exit.\n• Google account: kept while your account is active until you permanently delete an item or delete your entire account.\n• Daily backups (when enabled by the operator): kept temporarily for the configured retention window (for example 7–30 days) and then automatically purged.\n• Issue reports: kept privately under your account for review and removed when you delete your account.',
+      },
+      {
+        title: '4. Offline storage',
+        body: 'The app caches your study plan inside your browser so your work is not lost if the internet drops. Edits sync automatically when you reconnect.',
+      },
+      {
+        title: '5. Your rights and controls',
+        body: 'You can edit records, restore items from Deleted, or permanently delete your account and all data anytime using the “Delete account forever” button in the footer.',
+      },
+    ],
+
+    deleteAccountBtn: 'Delete account forever',
+    deleteAccountGuestBtn: 'Clear guest data',
+    deleteAccountTitle: 'Delete account and all data forever',
+    deleteAccountGuestTitle: 'Clear all guest session data',
+    deleteAccountWarning:
+      'This action is permanent and cannot be undone. We will ask you to re-confirm with Google before deleting anything.',
+    deleteAccountGuestWarning:
+      'All tasks, schedule sessions, and exams saved in this browser will be erased immediately.',
+    deleteAccountItems: [
+      'Your profile (name, email, study stage, and language)',
+      'All study tasks (active and deleted)',
+      'All weekly schedule sessions and exam reminders',
+      'Submitted issue reports, local cache, and error log',
+    ],
+    deleteAccountConfirmWord: 'DELETE',
+    deleteAccountConfirmLabel: 'Type DELETE below to confirm permanent removal:',
+    deleteAccountAction: 'Yes, delete everything forever',
+    deletingAccount: 'Deleting permanently...',
+    toastAccountDeleted: 'Your account and all data have been permanently deleted.',
+    toastGuestDataCleared: 'All guest data has been cleared from this device.',
+    errorDeleteAccountCancelled: 'Identity confirmation was cancelled. Nothing was deleted.',
+    errorDeleteAccountFailed: 'Could not delete your account right now. Check your connection and try again.',
+
+    reportIssueBtn: 'Report a problem',
+    reportTitle: 'Report a problem or suggestion',
+    reportSubtitle: 'Tell us what happened so we can improve the app. Never include passwords or private details.',
+    reportCategoryLabel: 'Category',
+    reportCategories: {
+      bug: 'Technical issue',
+      suggestion: 'Improvement idea',
+      account: 'Account & sync',
+      other: 'Other',
+    },
+    reportPageLabel: 'Section',
+    reportPages: {
+      tasks: 'Tasks',
+      schedule: 'Weekly Schedule',
+      exams: 'Exams',
+      timer: 'Study Timer',
+      account: 'Account & Privacy',
+      other: 'General',
+    },
+    reportDescriptionLabel: 'Description',
+    reportDescriptionPlaceholder: 'Briefly describe what happened and what you clicked right before...',
+    reportIncludeDiagnostics: 'Attach latest technical error code only (if any)',
+    reportDiagnosticsHint: 'Never includes your email, tasks, or personal notes.',
+    reportSubmitBtn: 'Submit report',
+    reportSubmitting: 'Submitting...',
+    reportCopyBtn: 'Copy report for coordinator',
+    reportGuestNotice:
+      'In Guest mode, copy the summary below to share with your school coordinator, or sign in with Google to submit directly inside the app.',
+    reportSuccessTitle: 'Report saved—thank you!',
+    reportSuccessBody: 'Your report has been recorded safely. You can close this dialog and continue studying.',
+    toastReportSubmitted: 'Report submitted successfully.',
+    toastReportCopied: 'Report copied to clipboard.',
+    errorReportTooShort: 'Please write a short description (at least 5 characters).',
+    errorReportTooLong: 'Description exceeds the 1000-character limit.',
+    errorReportFailed: 'Could not submit the report right now. Please try again shortly.',
   },
 };

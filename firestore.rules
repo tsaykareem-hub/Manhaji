@@ -244,6 +244,46 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidIssueReport(data, reportId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'category',
+          'page',
+          'description',
+          'appLanguage',
+          'status',
+          'errorCode',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'category',
+          'page',
+          'description',
+          'appLanguage',
+          'status',
+          'errorCode',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == reportId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.category in ['bug', 'suggestion', 'account', 'other']
+        && data.page in ['tasks', 'schedule', 'exams', 'timer', 'account', 'other']
+        && data.description is string
+        && data.description.size() >= 5
+        && data.description.size() <= 1000
+        && data.description.matches('.*\\S.*')
+        && data.appLanguage in ['ar', 'en']
+        && data.status == 'open'
+        && data.errorCode is string
+        && data.errorCode.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
     // ---------- /users/{userId} (PII Isolated, Owner Only) ----------
 
     match /users/{userId} {
@@ -425,6 +465,29 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(examId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- /issueReports/{reportId} (Owner-Only Immutable Reports) ----------
+
+    match /issueReports/{reportId} {
+      allow get: if isValidId(reportId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidIssueReport(incoming(), reportId)
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(reportId)
         && isVerifiedUser()
         && existing().ownerId == request.auth.uid;
     }

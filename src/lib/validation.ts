@@ -39,6 +39,17 @@ export const EXAM_CONSTRAINTS = {
   optionalTimePattern: /^$|^([01]\d|2[0-3]):[0-5]\d$/,
 } as const;
 
+export const REPORT_CONSTRAINTS = {
+  descriptionMinLength: 5,
+  descriptionMaxLength: 1000,
+  errorCodeMaxLength: 64,
+  allowedCategories: ['bug', 'suggestion', 'account', 'other'] as const,
+  allowedPages: ['tasks', 'schedule', 'exams', 'timer', 'account', 'other'] as const,
+} as const;
+
+export type IssueCategory = (typeof REPORT_CONSTRAINTS.allowedCategories)[number];
+export type IssuePage = (typeof REPORT_CONSTRAINTS.allowedPages)[number];
+
 export type EducationStage = 'primary' | 'middle' | 'secondary' | 'university';
 
 const CONTROL_CHARS_INLINE = /[\u0000-\u001F\u007F]/g;
@@ -96,6 +107,13 @@ export interface ExamFormInput {
   examTime: string;
   location: string;
   notes: string;
+}
+
+export interface IssueReportInput {
+  category: IssueCategory;
+  page: IssuePage;
+  description: string;
+  includeDiagnostics: boolean;
 }
 
 export interface ValidationResult<T> {
@@ -235,6 +253,40 @@ export function validateExamInput(
       examTime: cleanTime,
       location: sanitizeInlineText(cleanLocation, EXAM_CONSTRAINTS.locationMaxLength),
       notes: sanitizeMultilineText(cleanNotes, EXAM_CONSTRAINTS.notesMaxLength),
+    },
+  };
+}
+
+export function validateIssueReportInput(
+  raw: IssueReportInput,
+  t: TranslationCopy
+): ValidationResult<IssueReportInput> {
+  const cleanDescription = sanitizeMultilineText(
+    raw.description,
+    REPORT_CONSTRAINTS.descriptionMaxLength + 50
+  );
+
+  if (cleanDescription.length < REPORT_CONSTRAINTS.descriptionMinLength) {
+    return { valid: false, error: t.errorReportTooShort };
+  }
+  if (cleanDescription.length > REPORT_CONSTRAINTS.descriptionMaxLength) {
+    return { valid: false, error: t.errorReportTooLong };
+  }
+
+  const safeCategory: IssueCategory = REPORT_CONSTRAINTS.allowedCategories.includes(raw.category)
+    ? raw.category
+    : 'bug';
+  const safePage: IssuePage = REPORT_CONSTRAINTS.allowedPages.includes(raw.page)
+    ? raw.page
+    : 'other';
+
+  return {
+    valid: true,
+    sanitized: {
+      category: safeCategory,
+      page: safePage,
+      description: cleanDescription.slice(0, REPORT_CONSTRAINTS.descriptionMaxLength),
+      includeDiagnostics: Boolean(raw.includeDiagnostics),
     },
   };
 }

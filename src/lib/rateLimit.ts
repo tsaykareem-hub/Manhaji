@@ -26,4 +26,6 @@ export const RATE_LIMITS = {
   authPopup: { maxCalls: 5, windowMs: 60_000 },
   dataWrite: { maxCalls: 25, windowMs: 60_000 },
   migration: { maxCalls: 2, windowMs: 300_000 },
+  issueReport: { maxCalls: 3, windowMs: 600_000 },
+  accountDelete: { maxCalls: 3, windowMs: 300_000 },
 } as const;

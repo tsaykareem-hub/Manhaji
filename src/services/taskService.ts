@@ -24,10 +24,12 @@ import type { Language, TaskPriority, TaskStatus } from '../lib/i18n';
 import {
   generateValidId,
   isValidEducationStage,
+  REPORT_CONSTRAINTS,
   sanitizeInlineText,
   USER_CONSTRAINTS,
   type EducationStage,
   type ExamFormInput,
+  type IssueReportInput,
   type ScheduleFormInput,
   type TaskFormInput,
 } from '../lib/validation';
@@ -578,5 +580,73 @@ export async function migrateGuestDataToFirestore(
     return profile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'migration');
+  }
+}
+
+// ---------- Issue Reports (Owner-Only Immutable Submissions) ----------
+
+export async function submitIssueReport(
+  uid: string,
+  input: IssueReportInput,
+  language: Language,
+  errorCode = ''
+): Promise<string> {
+  const reportId = generateValidId();
+  const path = `issueReports/${reportId}`;
+  const safeErrorCode = input.includeDiagnostics
+    ? errorCode.replace(/[^a-zA-Z0-9:_/-]/g, '').slice(0, REPORT_CONSTRAINTS.errorCodeMaxLength)
+    : '';
+
+  try {
+    await setDoc(doc(db, 'issueReports', reportId), {
+      id: reportId,
+      ownerId: uid,
+      category: input.category,
+      page: input.page,
+      description: input.description,
+      appLanguage: language,
+      status: 'open',
+      errorCode: safeErrorCode,
+      createdAt: serverTimestamp(),
+    });
+    return reportId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+// ---------- Permanent Account Data Wipe (Paginated Owner Deletion) ----------
+
+async function deleteCollectionByOwner(collectionName: string, uid: string): Promise<void> {
+  const PAGE_SIZE = 100;
+  // Loop in bounded batches so accounts with >100 documents are completely wiped
+  for (let round = 0; round < 50; round += 1) {
+    const q = query(
+      collection(db, collectionName),
+      where('ownerId', '==', uid),
+      limit(PAGE_SIZE)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return;
+
+    const batch = writeBatch(db);
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+    }
+    await batch.commit();
+
+    if (snap.size < PAGE_SIZE) return;
+  }
+}
+
+export async function deleteAllUserCloudData(uid: string): Promise<void> {
+  try {
+    await deleteCollectionByOwner('tasks', uid);
+    await deleteCollectionByOwner('scheduleBlocks', uid);
+    await deleteCollectionByOwner('exams', uid);
+    await deleteCollectionByOwner('issueReports', uid);
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `account/${uid}`);
   }
 }

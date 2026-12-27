@@ -1,5 +1,13 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  deleteUser,
+  getAuth,
+  GoogleAuthProvider,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -124,6 +132,14 @@ export async function signInWithGoogle() {
 
 export async function signOutUser() {
   return signOut(auth);
+}
+
+export async function reauthenticateWithGoogle(user: User) {
+  return reauthenticateWithPopup(user, googleProvider);
+}
+
+export async function deleteCurrentAuthUser(user: User) {
+  return deleteUser(user);
 }
 
 async function testConnection(): Promise<void> {

@@ -249,6 +249,15 @@ export function clearGuestWorkspace(): void {
   }
 }
 
+export function clearAllLocalUserData(): void {
+  clearGuestWorkspace();
+  try {
+    window.localStorage.removeItem(TIMER_STATS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function loadTimerStats(): TimerDailyStats {
   const today = getTodayIso();
   try {

@@ -9,14 +9,20 @@ import { StagePicker } from './components/StagePickerModal';
 import type { TrashItemKind } from './components/TrashModal';
 import { WorkspaceView, type ToastState } from './components/WorkspaceView';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { installGlobalErrorLogging, logAppError } from './lib/errorLogger';
+import {
+  clearAppErrorLog,
+  installGlobalErrorLogging,
+  logAppError,
+} from './lib/errorLogger';
 import {
   auth,
   db,
+  deleteCurrentAuthUser,
   getFriendlyAuthError,
   getFriendlyDataError,
   handleFirestoreError,
   OperationType,
+  reauthenticateWithGoogle,
   signInWithGoogle,
   signOutUser,
 } from './lib/firebase';
@@ -38,10 +44,12 @@ import {
   generateValidId,
   type EducationStage,
   type ExamFormInput,
+  type IssueReportInput,
   type ScheduleFormInput,
   type TaskFormInput,
 } from './lib/validation';
 import {
+  clearAllLocalUserData,
   clearGuestWorkspace,
   createFreshGuestWorkspace,
   loadGuestWorkspace,
@@ -52,6 +60,7 @@ import {
   createExamReminder,
   createScheduleBlock,
   createTask,
+  deleteAllUserCloudData,
   hardDeleteExamReminder,
   hardDeleteScheduleBlock,
   hardDeleteTask,
@@ -62,6 +71,7 @@ import {
   softDeleteExamReminder,
   softDeleteScheduleBlock,
   softDeleteTask,
+  submitIssueReport,
   syncUserProfile,
   toggleTaskStatus,
   updateExamReminder,
@@ -89,6 +99,7 @@ function ManhajiApp() {
   const [signingIn, setSigningIn] = useState(false);
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authStatusNotice, setAuthStatusNotice] = useState<string | null>(null);
 
   const [cloudTasks, setCloudTasks] = useState<StudyTask[]>([]);
   const [cloudSchedule, setCloudSchedule] = useState<ScheduleBlock[]>([]);
@@ -380,6 +391,7 @@ function ManhajiApp() {
     await runWithLock('auth-google-signin', async () => {
       setSigningIn(true);
       setAuthError(null);
+      setAuthStatusNotice(null);
       try {
         await signInWithGoogle();
       } catch (error) {
@@ -392,6 +404,7 @@ function ManhajiApp() {
 
   const handleGuestEnter = useCallback(() => {
     setAuthError(null);
+    setAuthStatusNotice(null);
     const existing = loadGuestWorkspace();
     const workspace = existing.data ?? createFreshGuestWorkspace();
     saveGuestWorkspace(workspace);
@@ -873,6 +886,94 @@ function ManhajiApp() {
     [guestMode, updateGuestState, showToast]
   );
 
+  // ---------- Issue Reporting & Permanent Account Deletion ----------
+
+  const handleSubmitIssueReport = useCallback(
+    async (input: IssueReportInput, errorCode: string) => {
+      if (!uid || guestMode) return;
+      if (
+        !allowClientAction(
+          'issue-report',
+          RATE_LIMITS.issueReport.maxCalls,
+          RATE_LIMITS.issueReport.windowMs
+        )
+      ) {
+        throw new Error('rate-limited');
+      }
+      await runWithLock('submit-issue-report', async () => {
+        await submitIssueReport(uid, input, languageRef.current, errorCode);
+        showToast(COPY[languageRef.current].toastReportSubmitted);
+      });
+    },
+    [uid, guestMode, showToast]
+  );
+
+  const handleDeleteAccount = useCallback(async (): Promise<string | null> => {
+    const tNow = COPY[languageRef.current];
+    if (
+      !allowClientAction(
+        'account-delete',
+        RATE_LIMITS.accountDelete.maxCalls,
+        RATE_LIMITS.accountDelete.windowMs
+      )
+    ) {
+      return tNow.errorRateLimit;
+    }
+
+    if (guestMode) {
+      clearAllLocalUserData();
+      clearAppErrorLog();
+      dismissToast();
+      setGuestData(null);
+      setGuestMode(false);
+      setEducationStage('');
+      setAuthStatusNotice(tNow.toastGuestDataCleared);
+      return null;
+    }
+
+    const currentUser = auth.currentUser;
+    if (!currentUser) return tNow.errorDeleteAccountFailed;
+
+    const locked = await runWithLock('delete-account-forever', async () => {
+      // Re-authenticate first so cancelling never leaves a half-deleted account
+      try {
+        await reauthenticateWithGoogle(currentUser);
+      } catch (error) {
+        logAppError('auth', error, 'reauth-before-delete');
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String((error as { code?: unknown }).code)
+            : '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          return tNow.errorDeleteAccountCancelled;
+        }
+        if (code === 'auth/popup-blocked') {
+          return tNow.errorAuthPopupBlocked;
+        }
+        return tNow.errorDeleteAccountFailed;
+      }
+
+      try {
+        await deleteAllUserCloudData(currentUser.uid);
+        await deleteCurrentAuthUser(currentUser);
+        clearAllLocalUserData();
+        clearAppErrorLog();
+        dismissToast();
+        setCloudTasks([]);
+        setCloudSchedule([]);
+        setCloudExams([]);
+        setEducationStage('');
+        setAuthStatusNotice(tNow.toastAccountDeleted);
+        return null;
+      } catch (error) {
+        logAppError('auth', error, 'delete-account-exec');
+        return tNow.errorDeleteAccountFailed;
+      }
+    });
+
+    return locked.executed ? (locked.value ?? null) : null;
+  }, [guestMode, dismissToast]);
+
   // ---------- Render Gates ----------
 
   if (!authReady || (user && !profileReady)) {
@@ -894,6 +995,7 @@ function ManhajiApp() {
         onGuestEnter={handleGuestEnter}
         signingIn={signingIn}
         authError={authError}
+        statusNotice={authStatusNotice}
       />
     );
   }
@@ -943,6 +1045,8 @@ function ManhajiApp() {
       onSoftDeleteExam={handleSoftDeleteExam}
       onRestoreItem={handleRestoreItem}
       onPermanentDeleteItem={handlePermanentDeleteItem}
+      onSubmitIssueReport={handleSubmitIssueReport}
+      onDeleteAccount={handleDeleteAccount}
     />
   );
 }

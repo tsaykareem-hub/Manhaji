@@ -306,6 +306,75 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "IssueReport": {
+      "title": "IssueReport",
+      "description": "Private problem report or suggestion submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Report identifier matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reporter.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Issue category.",
+          "enum": ["bug", "suggestion", "account", "other"]
+        },
+        "page": {
+          "type": "string",
+          "description": "App section where the issue occurred.",
+          "enum": ["tasks", "schedule", "exams", "timer", "account", "other"]
+        },
+        "description": {
+          "type": "string",
+          "description": "Sanitized plain-text issue description.",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "appLanguage": {
+          "type": "string",
+          "description": "Active UI language when reported.",
+          "enum": ["ar", "en"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Report triage status (always open on creation).",
+          "enum": ["open"]
+        },
+        "errorCode": {
+          "type": "string",
+          "description": "Optional non-PII diagnostic code.",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned report creation timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "category",
+        "page",
+        "description",
+        "appLanguage",
+        "status",
+        "errorCode",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -332,6 +401,12 @@
         "$ref": "#/entities/ExamReminder"
       },
       "description": "Owner-only exam reminders and countdown entries."
+    },
+    "/issueReports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/IssueReport"
+      },
+      "description": "Owner-only immutable problem reports and feedback."
     }
   }
 }

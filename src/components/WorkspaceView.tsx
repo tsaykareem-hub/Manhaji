@@ -10,11 +10,14 @@ import {
   GraduationCap,
   Loader2,
   LogOut,
+  MessageSquareWarning,
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
   Timer,
   Trash2,
+  UserX,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -33,13 +36,17 @@ import {
 import type {
   EducationStage,
   ExamFormInput,
+  IssueReportInput,
   ScheduleFormInput,
   TaskFormInput,
 } from '../lib/validation';
 import type { ExamReminder, ScheduleBlock, StudyTask } from '../services/taskService';
+import { DeleteAccountModal } from './DeleteAccountModal';
 import { DeleteConfirmModal } from './DeleteConfirmModal';
 import { ExamsView } from './ExamsView';
 import { LanguageToggle } from './LanguageToggle';
+import { PrivacyPolicyModal } from './PrivacyPolicyModal';
+import { ReportIssueModal } from './ReportIssueModal';
 import { StagePicker } from './StagePickerModal';
 import { StudyTimerView } from './StudyTimerView';
 import { TaskModal } from './TaskModal';
@@ -88,6 +95,8 @@ interface WorkspaceViewProps {
   onSoftDeleteExam: (examId: string) => Promise<void>;
   onRestoreItem: (kind: TrashItemKind, id: string) => Promise<void>;
   onPermanentDeleteItem: (kind: TrashItemKind, id: string) => Promise<void>;
+  onSubmitIssueReport: (input: IssueReportInput, errorCode: string) => Promise<void>;
+  onDeleteAccount: () => Promise<string | null>;
 }
 
 export function WorkspaceView({
@@ -121,6 +130,8 @@ export function WorkspaceView({
   onSoftDeleteExam,
   onRestoreItem,
   onPermanentDeleteItem,
+  onSubmitIssueReport,
+  onDeleteAccount,
 }: WorkspaceViewProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('tasks');
   const [searchQuery, setSearchQuery] = useState('');
@@ -133,6 +144,11 @@ export function WorkspaceView({
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [stageModalOpen, setStageModalOpen] = useState(false);
   const [trashModalOpen, setTrashModalOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   const firstName = useMemo(() => {
     if (isGuest || !user) return t.guestBadge;
@@ -238,6 +254,22 @@ export function WorkspaceView({
       setPendingDeleteTask(null);
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      const errMsg = await onDeleteAccount();
+      if (errMsg) {
+        setDeleteAccountError(errMsg);
+      } else {
+        setDeleteAccountOpen(false);
+      }
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -710,8 +742,40 @@ export function WorkspaceView({
       </main>
 
       <footer className="w-full border-t border-slate-200/80 py-6 mt-auto">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 flex items-center justify-between text-xs text-slate-500">
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500">
           <span>{t.footerCopyright}</span>
+
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="inline-flex items-center gap-1.5 text-slate-600 hover:text-[#1D4ED8] font-medium transition-colors cursor-pointer"
+            >
+              <MessageSquareWarning className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.reportIssueBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="inline-flex items-center gap-1.5 text-slate-600 hover:text-[#1D4ED8] font-medium transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.privacyLink}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteAccountError(null);
+                setDeleteAccountOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 text-slate-500 hover:text-rose-600 font-medium transition-colors cursor-pointer"
+            >
+              <UserX className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isGuest ? t.deleteAccountGuestBtn : t.deleteAccountBtn}</span>
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -753,6 +817,31 @@ export function WorkspaceView({
         onClose={() => setTrashModalOpen(false)}
         onRestore={onRestoreItem}
         onPermanentDelete={onPermanentDeleteItem}
+      />
+
+      <PrivacyPolicyModal open={privacyOpen} t={t} onClose={() => setPrivacyOpen(false)} />
+
+      <ReportIssueModal
+        open={reportOpen}
+        isGuest={isGuest}
+        defaultPage={activeTab}
+        language={language}
+        t={t}
+        onClose={() => setReportOpen(false)}
+        onSubmitCloud={onSubmitIssueReport}
+        onNotify={onNotify}
+      />
+
+      <DeleteAccountModal
+        open={deleteAccountOpen}
+        isGuest={isGuest}
+        busy={deletingAccount}
+        error={deleteAccountError}
+        t={t}
+        onClose={() => {
+          if (!deletingAccount) setDeleteAccountOpen(false);
+        }}
+        onConfirm={handleConfirmDeleteAccount}
       />
 
       <AnimatePresence>

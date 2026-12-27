@@ -84,3 +84,19 @@ export function installGlobalErrorLogging(): void {
     logAppError('runtime', event.reason, 'unhandled-rejection');
   });
 }
+
+export function getRecentErrorCodeSummary(): string {
+  const latest = memoryLog[memoryLog.length - 1];
+  if (!latest) return '';
+  const summary = `${latest.area}:${latest.code}`;
+  return summary.replace(/[^a-zA-Z0-9:_/-]/g, '').slice(0, 64);
+}
+
+export function clearAppErrorLog(): void {
+  memoryLog.length = 0;
+  try {
+    window.localStorage.removeItem(LOG_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
