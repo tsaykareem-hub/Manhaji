@@ -386,6 +386,14 @@ export interface TranslationCopy {
   errorReportTooShort: string;
   errorReportTooLong: string;
   errorReportFailed: string;
+
+  // PWA Install
+  installAppBtn: string;
+  iosInstallTitle: string;
+  iosInstallSubtitle: string;
+  iosInstallStep1: string;
+  iosInstallStep2: string;
+  iosInstallStep3: string;
 }
 
 export const COPY: Record<Language, TranslationCopy> = {
@@ -694,6 +702,13 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorReportTooShort: 'يرجى كتابة وصف أوضح (5 أحرف على الأقل).',
     errorReportTooLong: 'وصف المشكلة طويل جداً (الحد الأقصى 1000 حرف).',
     errorReportFailed: 'تعذر إرسال البلاغ الآن. يرجى المحاولة بعد قليل.',
+
+    installAppBtn: 'تثبيت التطبيق',
+    iosInstallTitle: 'تثبيت منهجي على iPhone / iPad',
+    iosInstallSubtitle: 'أضف التطبيق إلى شاشتك الرئيسية للفتح السريع بدون متصفح.',
+    iosInstallStep1: 'اضغط زر المشاركة في شريط متصفح Safari.',
+    iosInstallStep2: 'مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية».',
+    iosInstallStep3: 'اضغط «إضافة» وسيظهر التطبيق بأيقونته على شاشتك الرئيسية.',
   },
   en: {
     brand: 'Manhaji',
@@ -1000,5 +1015,12 @@ export const COPY: Record<Language, TranslationCopy> = {
     errorReportTooShort: 'Please write a short description (at least 5 characters).',
     errorReportTooLong: 'Description exceeds the 1000-character limit.',
     errorReportFailed: 'Could not submit the report right now. Please try again shortly.',
+
+    installAppBtn: 'Install App',
+    iosInstallTitle: 'Install Manhaji on iPhone / iPad',
+    iosInstallSubtitle: 'Add it to your Home Screen for quick standalone access.',
+    iosInstallStep1: 'Tap the Share button in Safari toolbar.',
+    iosInstallStep2: 'Scroll down and choose “Add to Home Screen”.',
+    iosInstallStep3: 'Tap “Add” and Manhaji will appear on your Home Screen.',
   },
 };

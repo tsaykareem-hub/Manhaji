@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" fill="#1D4ED8"/>
+  <!-- Minimalist hardcover notebook spine + cover with upward checkmark -->
+  <path d="M180 128H332V200" stroke="#FFFFFF" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M180 128C152 128 136 144 136 172V344" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round"/>
+  <path d="M180 128V324" stroke="#FFFFFF" stroke-width="24"/>
+  <path d="M332 296V324H168C148 324 136 336 136 354C136 372 148 384 168 384H344" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M222 238L260 276L366 170" stroke="#FFFFFF" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

@@ -46,6 +46,7 @@ import { DeleteConfirmModal } from './DeleteConfirmModal';
 import { ExamsView } from './ExamsView';
 import { LanguageToggle } from './LanguageToggle';
 import { PrivacyPolicyModal } from './PrivacyPolicyModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { ReportIssueModal } from './ReportIssueModal';
 import { StagePicker } from './StagePickerModal';
 import { StudyTimerView } from './StudyTimerView';
@@ -304,6 +305,7 @@ export function WorkspaceView({
           </span>
 
           <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
+            <PWAInstallButton t={t} />
             <LanguageToggle language={language} onChange={onLanguageChange} />
 
             {!isGuest && user && (

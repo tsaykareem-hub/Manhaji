@@ -4,6 +4,7 @@ import { AlertCircle, BookOpen, CheckCircle2, Loader2, ShieldCheck } from 'lucid
 import type { Language, TranslationCopy } from '../lib/i18n';
 import { LanguageToggle } from './LanguageToggle';
 import { PrivacyPolicyModal } from './PrivacyPolicyModal';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthViewProps {
   language: Language;
@@ -38,7 +39,10 @@ export function AuthView({
           <span className="text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
             {t.brand}
           </span>
-          <LanguageToggle language={language} onChange={onLanguageChange} />
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton t={t} />
+            <LanguageToggle language={language} onChange={onLanguageChange} />
+          </div>
         </div>
       </header>
 
